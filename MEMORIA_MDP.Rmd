@@ -1,0 +1,2076 @@
+---
+title: "SocceR Facts"
+author: "Samuel Mir, Alejandro Navarro, Jorge Durá, Artem Mindlin"
+date: "`r Sys.Date()`"
+output: word_document
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,warning = FALSE,message = FALSE,fig.width = 6, fig.height = 4)
+```
+```{r}
+install.packages(c("mice", "FactoMineR", "factoextra", "ggplot2", 
+                   "NbClust", "clValid", "knitr", "gridExtra", 
+                   "cluster", "caret", "ROSE", "MASS", 
+                   "MLmetrics", "ropls", "viridis", "pROC"))
+```
+
+
+### Introducción
+
+En el siguiente documento, se presenta el trabajo realizado en la asignatura Modelos Descriptivos y Predictivos I. El estudio se centra en el fútbol, más concretamente en el fútbol europeo de las 5 grandes ligas: La-Liga (España), Bundesliga (Alemania), Serie-A (Italia), Premier-League (Inglaterra) y Ligue-1 (Francia). La información que disponemos es un dataset en el que cada observación es un equipo de estas 5 ligas en un año en concreto, teniendo de este equipo  puntuaciones medias anuales para diferentes variables las cuales explican aspectos futbolísticos de cada partido: acciones defensivas, ofensivas, de la portería y del control del juego, etc.
+
+La obtención de los datos se llevó a cabo mediante webscrapping de la página web https://fbref.com/en/. En este dataset, tenemos 588 observaciones, es decir,temporadas de equipos, y de base tenemos 147 variables. Como a posteriori se explicará la eliminación de muchas variables, se presenta a continuación una breve explicación de las 39 variables con las que hemos trabajado en los diferentes modelos estadísticos:
+
+Rk: Posición en la clasificación; Squad: Nombre del equipo; MP: Partidos jugados; Pts/Mp: Puntos medios por partido; xGD/90: Diferencia de goles esperados cada 90 minutos(cada 90 minutos o por 90 minutos es lo mismo que de media por partido);
+
+0_#Pl: Número de jugadores utilizados; O_Age: Edad media de la plantilla; 0_Poss: Porcentaje medio de posesión por partido; 0_Gls: Goles medios marcados por partido; 0_Ast: Asistencias medias por partido; 0_G+A: Goles y asistencias medias por partido; 0_G-PK: Goles menos lanzamientos de penalti realizados cada 90 minutos; 0_G+A-PK: Goles más asistencias menos lanzamientos de penalti cada 90 minutos; 0_xG: Goles esperados cada 90 minutos ; 0_xAG:  Asistencias esperadas cada 90 minutos; 0_xG+xAG:  Goles Esperados más Asistencias Esperadas cada 90 minutos; 0_npxG: Goles Esperados sin Penales por 90 minutos.; 0_npxG+xAG: Goles Esperados sin Penales más Asistencias Esperadas por 90 minutos;
+
+1-performance-GA90: Goles en Contra por 90 minutos; 1-Performance-Save%: Porcentaje de Paradas ; 1-Performance-CS%: Porcentaje de Partidos con la Portería a Cero; 1_Penalty-Kicks-Save%:  Porcentaje de Penales Detenidos; 
+
+2_Challenges:Tkl%: Porcentaje de regateadores detenidos;
+
+3_Cmp%: Porcentaje de Pases Completados. 3_Cmp% (Short): Porcentaje de Pases Completados (Cortos) ; 3_Cmp% (Medium): Porcentaje de Pases Completados (Medios) ; 3_Cmp% (Long): Porcentaje de Pases Completados (Largos);
+
+4_Take-Ons:Succ%: Porcentaje de Regates Completados Exitosamente; 4_Take-Ons:Tkld%: Porcentaje de veces que un regateador es detenido por un defensor durante un intento de regate;
+
+5-Standard:SoT%: Porcentaje de tiros que son a puerta; 5-Standard:Sh/90: Tiros totales por 90 minutos; 5-Standard:SoT/90: Tiros a puerta por 90 minutos; 5-Standard:G/Sh: Goles por tiro; 5-Standard:G/SoT: Goles por tiro a puerta; 5-Standard:Dist: Distancia media, en yardas, desde la portería de todos los tiros realizados; 5-Expected:npxG/Sh: Goles Esperados sin Penales por tiro; League: Liga a la que pertenece el equipo; Season: Temporada del equipo; Id: Nombre del equipo con una temporada (identifica cada observación).
+
+### Objetivos del estudio
+A continuación , se redactan los objetivos del estudio que se han propuesto conseguir:
+
+-Identificar los perfiles de juego de los equipos: El objetivo es agrupar los equipos de forma que se junten según sus características y estadísticas que han tenido en los partidos durante el año. Esto nos permitirá comprender mejor las diferencias en los estilos de juego presentes en las ligas europeas de fútbol, así como identificar posibles tendencias  en el desempeño de los equipos.
+
+-Analizar los factores que conllevan a una mejor posición en liga: Se busca explorar las relaciones entre las variables descriptivas futbolísticas de cada equipo y su éxito en la clasificación. Este análisis nos  permitirá identificar qué aspectos del juego, como la posesión del balón, una sólida defensa o la precisión en los pases, están más estrechamente relacionados con el rendimiento exitoso de los equipos en las competiciones.
+
+-Predecir la posición en la clasificación de los equipos: El objetivo es construir un modelo predictivo que pueda estimar la posición en la que quedaría un equipo en su liga en función de sus características  en los partidos. Además, este modelo podría servir a entrenadores, clubes y analistas deportivos para que conozcan que características interesan que tenga un equipo para que sea el campeón.
+
+
+### Carga y Eliminación de variables.
+
+```{r lectura  base de datos inicial_mem}
+base_futbol <- read.csv("/data/bd_atd_en.csv", sep = ";", as.is = TRUE, row.names=NULL,check.names=FALSE,dec=',',fileEncoding = 'latin1')
+```
+
+```{r RUTAS_mem}
+#/Users/anava/OneDrive - UPV/Trabajo_MDP/bd_atd_en.csv
+#/Users/jdj/Library/CloudStorage/OneDrive-UPV/Trabajo_MDP/bd_atd_en.csv
+#/Users/artemmindlin/Library/CloudStorage/OneDrive-Bibliotecascompartidas:UPV/Samuel Mir Arribas - Trabajo_MDP/bd_atd_en.csv
+#/Users/samue/OneDrive - UPV/Trabajo_MDP/bd_atd_en.csv
+```
+
+```{r eliminación variables_mem}
+
+bd_futbol2=base_futbol[,setdiff(colnames(base_futbol),c('Attendance','2-# Pl','2-# Pl','4-# Pl','5-# Pl','4-Poss','5-Expected:xG',''))]
+
+bd_futbol2$Id <- paste(bd_futbol2$Squad, bd_futbol2$Season)
+
+bd_def=bd_futbol2[,setdiff(colnames(bd_futbol2),c('W','D','L','Pts','GF','GA','GD','Top Team Scorer','Goalkeeper','# Pl','0-Performance:G+A','0-Performance:G-PK','0-Performance:PK','0-Performance:PKatt','0-Performance:CrdY','0-Performance:CrdR','xG','xGA','xGD','Notes','0-Performance:xG','0-Performance:xAF','0-Performance:Gls','0-Performance:Ast','0-Performance:npxG','0-Performance:npxG+xAG','0-Progression:PrgP','0-Progression:PrgC','5-Expected:np:G-xG','5-Expected:G-xG','5-Expected:npXG','5-Expected:PKatt','5-Expected:PK','5-Expected:FK','5-Standard:SoT','5-Standard:Sh','5-Expected:Gls','1-# Pl','1-Perfomance: GA','1-Perfomance:SoTA','1-Perfomance:Saves','1-Perfomance:W','1-Perfomance:D','1-Perfomance:L','1-Perfomance:CS','1-Penalty Kicks:PKatt','1-Penalty Kicks:PKA','1-Penalty Kicks:PKsv','1-Penalty Kicks:PKm','2-Tackles:Tk','2-Tackles:TklW','2-Tackles:Def 3rd','2-Tackles:Mid 3rd','2-Tackles:Att 3rd','2-Challenges:Tkl','2-Challenges:Att','2-Challenges','2-Blocks:Blocks','2-Blocks:Sh','2-Blocks:Pass','2-Int','2-Tkl+Int','2-Clr','2-Err','3-# Pl','3-Total','3-Total:Att','3-Total:TotDist','3-Total:PrgDist','3-Short:Cmp','3-Short:Att','3-Long:Cmp','3-Long:Att','3-Ast','3-xAG','3-Expected:xA','3-Expected:A-xAG','3-KP','3-1/3','3-PPA','3-CrsPA','3-PrgP','4-Touches:Def Pen','4-Touches:Def 3rd','4-Touches:Mid 3rd','4-Touches:Att 3rd','4-Touches:Att Pen','4-Touches:Live','4-Take-Ons:Att','4-Take-Ons:Succ','4-Take-Ons:Tkld','4-Carries:Carries','4-Carries:TotDist','4-Carries:PrgDist','4-Carries:PrgC','4-Carries:1/3','4-Carries:CPA','4-Carries:Mis','4-Carries:Dis','4-Receiving:Rec','4-Receiving:PrgR','0-Expected:xG','0-Expected:npxG','0-Expected:npxG+xAG','1-Performance:GA','1-Perfomance:SoTA','1-Perfomance:Saves','1-Performance:W','1-Performance:D','1-Performance:L','1-Performance:CS','2-Tackles:Tkl','2-Challenges:Lost','3-Total:Cmp','3-Medium:Cmp','3-Medium:Att','3-Tercio_Final','4-Touches:Touches','5-Standard:Gls','5-Standard:FK','5-Standard:PK','5-Standard:PKatt','5-Expected:npxG','0-Expected:xAG','1-Performance:SoTA','1-Performance:Saves'))]
+
+rownames(bd_def) <- bd_def$Id
+descFut = data.frame("variable" = colnames(bd_def), "tipo" = c("numerical","text",rep("numerical",34),rep("text",3)))
+
+```
+Lo primero que se realiza  es la importación nuestro dataset original en el archivo Rmarkdown. 
+
+Posteriormente, se procede a eliminar las variables que no vayamos a utilizar. Primero, se eliminan las variables que estén duplicadas, después se realiza la eliminación de las variables que tengan un gran número de valores faltantes y las variables que tengan valores totales y no de media por partido (por lo tanto no tiene sentido la comparación entre observacioes en estas variables ya que no juegan todos los equipos el mismo número de partidos). Pasamos de 147 variables en nuestra BBDD a solo 39 variables a estudiar.
+
+### Valores Incosistentes o Anómalos.
+
+Para observar a simple vista para cada una de las variables a estudiar se procedió a la realización de un boxplot el cúal está adjuntado en el Anexo.
+Estudiando detalladamente las tres variables que resultasen más interesantes de estudiar su distribución,dichos histogramas también están adjuntados en el anexo.
+Cabe destacar, que la única variable que no sigue una distribución normal es la variable 1-Penalty Kicks:Save%. Aún siendo poco común que la cantidad de penaltis parados sean tan altos, no se deberían eliminar dichas observaciones, ya que no se puede considerar un valor incorrecto.
+
+### Valores Faltantes
+Como podemos observar en el gráfico adjuntado en el anexo en la totalidad de las variables seleccionadas de la base de datos no tenemos datos faltantes por lo que no tenemos que realizar ningún tipo de imputación. Los únicos valores faltantes eran errores que se correspondían a un 0, así que realizamos esta transformación.
+```{r}
+bd_def$`1-Penalty Kicks:Save%`=replace(bd_def$`1-Penalty Kicks:Save%`,is.na(bd_def$`1-Penalty Kicks:Save%`),0)
+numNa = apply(bd_def,2,function(x) sum(is.na(x)))
+```
+
+# PCA
+Para realizar el modelo PCA,  se cargan las librerías mice, FactoMineR y factoextra.
+Ya con las librerías cargadas, se procede a transformar las variables categóricas a factor. 
+```{r variables categóricas a factores_mem}
+library(mice)
+library(FactoMineR)
+library(factoextra)
+library(ggplot2)
+library(NbClust)
+library(clValid)
+#factorizamos los datos categóricos
+base=bd_def
+categ = descFut$variable[descFut$tipo == "text"]
+for (cc in categ) {
+  bd_def[,cc] = factor(bd_def[,cc])
+}
+```
+
+Primero se realiza un centrado y escalado de variables, para que todas las variables tengan la misma importancia en el análisis. 
+Posteriormente, se realiza el análisis de componentes principales. Este primer PCA (adjuntado al anexo PCA) se utilizó para seleccionar el número óptimo de componentes principales apoyándonos en el criterio del codo, decidiendonos por 4 componentes principales, las cuales explican un 73,96% de la variabilidad (Anexo PCA, adjuntado el porcentaje de varianza de cada componente).
+```{r PCA final_mem}
+
+K=4
+res.pca=PCA(bd_def,scale.unit = TRUE,graph=FALSE,ncp=K,quali.sup=which(descFut$tipo == "text"))
+library(knitr)
+eig.val = get_eigenvalue(res.pca)
+kable(eig.val[1:4,])
+
+```
+## Validación del modelo PCA
+
+### Detección de anómalos con T2-Hotelling
+
+Ya con el Análisis de Componentes Principales realizado, se procede a  validar el modelo. Primero, se realiza el cálculo del estadístico T2 Hotelling para cada observación. Dicho estadístico fue usado para determinar que observaciones se pueden considerar anómalos, elcálculo de este estadístico con su respectivo gráfico  está adjuntado en el anexo PCA.
+
+Pudimos observar que hay un cierto conjunto de valores detectatos como anómalos (con un nivel de confizanza del 99%) lo podremos observar en el anexo PCA.Posteriormente, vimos las variables que más influyen en que dichas observaciones sean anómalas extremas.
+
+Después se generaron dos scores plots, que mostraron las observaciones en las distintas componentes principales y resaltamos las observaciones anómalas del estadístico T2 Hotelling. Este gráfico también se encuentra en el anexo PCA. Como el número de observaciones anómalas extremas no supera el 5% de nuestros datos y pueden ser equipos interesantes para los estudios, las mantenemos en nuestra BBDD.
+
+## Distancia al modelo mediante el uso de la Suma de Cuadrados Residual
+En este apartado se graficará la distancia al modelo para cada observación el PCA. Para ello, la distancia al modelo se define como la suma de los cuadrados de los residuos (SCR) para cada equipo.
+
+```{r SCR_mem}
+# Recuperamos los datos utilizados en el modelo PCA, centrados y escalados
+futbolCE = bd_def[,descFut$tipo == "numerical"]
+futbolCE = futbolCE[,setdiff(colnames(futbolCE), c("Squad", "League", "Season", "Id"))]
+futbolCE = scale(futbolCE, center = TRUE, scale = TRUE)
+X = as.matrix(futbolCE)
+misScores = res.pca$ind$coord[,1:K]
+misLoadings = sweep(res.pca$var$coord, 2, sqrt(res.pca$eig[1:K,1]), FUN="/")
+myE <- X - misScores %*% t(misLoadings) 
+mySCR <- rowSums(myE^2)  
+
+
+if (any(!is.finite(mySCR))) {
+  
+  mySCR <- mySCR[is.finite(mySCR)]
+}
+
+
+if (length(mySCR) == 0) {
+  
+  stop("No hay valores finitos en mySCR. No se puede graficar.")
+}
+
+
+ylim <- c(0, max(mySCR) * 1.1)
+
+# Graficar
+plot(1:length(mySCR), mySCR, type = "l", main = "Distancia al modelo", 
+     ylab = "SCR", xlab = "Observaciones", ylim = ylim)
+
+
+g <- var(mySCR) / (2 * mean(mySCR))
+h <- (2 * mean(mySCR)^2) / var(mySCR)
+chi2lim <- g * qchisq(0.95, df = h)
+chi2lim99 <- g * qchisq(0.99, df = h)
+
+
+abline(h = chi2lim, col = "orange", lty = 2, lwd = 2)
+abline(h = chi2lim99, col = "red3", lty = 2, lwd = 2)
+
+```
+Se observa como existen 8 equipos que superan el límite del 99% por lo que son anómalos moderados. Ya que se podrían considerar falsas alarmas y tampoco sobrepasan en exceso del límite (menos de dos veces dicho límite), no descartaremos ningún equipo  en este análisis.
+
+## Interpretación del modelo PCA
+Para interpretar nuestro modelo  PCA se procede a realizar el loading plot.
+```{r loading plot_mem}
+fviz_pca_var(res.pca, axes = c(1,2), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),labelsize = 2)
+#componentes 1 y 2
+```
+
+Se observa como la primera componente principal proyecta la mayoría de las variables de aspecto ofensivo del fútbol en  el lado derecho, por lo que los equipos que se encuentran a la derecha en el score plot de estas componentes principales, serán equipos que presenten altas puntuaciones en las variables del ataque en el juego. 
+
+Por otro lado, a primera vista, la segunda componente principal no explica unos conceptos del juego tan claramente relacionados, explica a priori diferentes variables de carácter defensivo y también a cerca de los porteros y características generales de cada equipo. Por lo que podemos afirmar que la segunda componente tal como nos describía el gráfico de valores propios no explica tanto la variabilidad de los datos como la primera componente.
+
+Se adjunta en el anexo el loading plot de la 1ra y 3ra componente principal, así como una explicación de la relación de dichas variables en esas componentes.
+
+
+Si queremos saber que variables son las que más influyen a cada una de las tres primeras componentes, en el anexo adjunto se  muestra un gráfico de las variables que más influyen en cada componente principal.
+
+Posteriormente se realizó un score plot que colorea cada equipo según su posición en la clasificación de su liga en dicha temporada.
+
+```{r score plot rk_mem}
+fviz_pca_ind(res.pca, axes = c(1,2), geom = c("point"), 
+              repel = TRUE, labelsize = 2, habillage = "Rk")
+
+```
+
+Como podemos observar,se confirma la teoría de que los equipos que presentan valores altos en la variables ofensivas como disparos, pases completados, goles cada 90 minutos etc. que se encontraban a la derecha de la primera componenten principal, son aquellos que quedan en los mejores puestos en la liga, en cambio, aquellos con valores más bajos en estas variables, son los peores clasificados.
+
+También se realiza un score plot adjuntado en el anexo, agrupando cada observación según la liga a la cual pertenece, cabe destacar donde se observan diferencias más significativas entre las ligas es en la segunda componente.
+
+
+Por último, se realiza un biplot que nos muestra la relación entre las variables y las observaciones.Este gráfico se encuentra en el anexo PCA. En este gráfico, se observa como las variables que se encuentran más cerca de las observaciones, son las que más influyen en la posición de estas en el score plot
+
+# Clustering
+```{r}
+knitr::opts_chunk$set(echo = FALSE)
+library(FactoMineR)
+library(factoextra)
+library(knitr)
+library(gridExtra)
+library(cluster)
+```
+
+```{r Clustering - Carga de datos}
+load("Futbol.rdata")
+```
+
+En este apartado de análisis de clustering se pretende obtener una serie de agrupaciones de los equipos de cada temporada de las 5 ligas europeas. Las variables que se tienen en cuenta son la amplia mayoría de las variables numéricas que constan las características de cada equipo (ver *anexo 2.1*). Además se ha realizado un análisis de clustering previo sobre las variables, pues como se ha visto en el PCA, se tienen varias variables muy correlacionadas que son prescindibles (). Por ello, se ha prescindido de 7 variables: "0-xG+xAG-90", "0-G+A-90", "0-G-PK-90", "0-npxG+xAG-90", "0-xAG-90", "0-npxG-90" y "0-G+A-PK-90". Todo esto se desarrolla ampliamente en los *anexos 2.1* y y *2.3*. Antes de proseguir, mencionamos que los anexos dentro de Anexo Clustering están enumerados como se ha visto en este párrafo.
+
+```{r Clustering - Carga datos simplificados}
+load("datosClustering.RData")
+```
+
+# PCA (con variables simplificadas)
+
+Previo al análisis de clustering, es aconsejable realizar un Análisis de Componentes Principales sobre las variables a estudiar. Todo este análisis específico se realiza en el *anexo 2.3*.
+
+Tras lo visto en el *anexo 2.3.4*, el número de componentes que se escogen es 4.
+
+# Medida de distancia y tendencia de agrupamiento
+
+Para escoger la medida más correcta, compararemos dos heatmaps, uno con medida euclídea y el otro con medida manhattan.
+
+Manhattan:
+
+```{r dist manhattan, fig.width=7,fig.height=3.5}
+midist_manhattan <- get_dist(datos, stand = FALSE, method = "manhat")
+fviz_dist(midist_manhattan, show_labels = TRUE, lab_size = 0.3,
+          gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+```
+
+El mapa de calor de la distancia euclídea se muestra en el *anexo 2.6*.
+
+Se perciben ligeramente estructuras de bloques en la medida de Manhattan. Es decir, es posible agrupar a los equipos de una manera más cohesiva con sus estadísticas. El mapa de color nos muestra que parece haber unos 4 grupos grandes de equipos y después tenemos varios clusters más pequeños. Esto apunta a que tal vez en este ejemplo sería más aconsejable utilizar la distancia de Manhattan, ya que es un poco más robusta frente a los valores extremos.
+
+# Método elegido (K-medoides)
+
+Tras el estudio de múltiples métodos, se ha decantado por el método de K-medoides pues es el que mejores resultados a ofrecido con la distania de Manhattan (ver *anexo 2.14*). Además el número de clusters escogido es 2, que es el que mejor relación silueta-variabilidad ofrecía (ver *anexo 2.13.1*).
+
+```{r Clustering - Agrupación K-Medoides, fig.width=3, fig.height=3}
+set.seed(100)
+clust6 <- pam(datos, k=2)
+table(clust6$cluster)
+```
+
+Se manifiesta que todos los clusters presentan una cardinalidad suficientemente notable.
+
+Se representarán los clusters en un PCA "rápido" para ver cómo se distribuyen:
+
+```{r Clustering - Gráfico de Scores K-Medoides, fig.width=8, fig.height=4}
+p1 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico de Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+p2 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico de Scores 1, PC1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+grid.arrange(p1, p2, nrow = 1, top="K-MEDOIDES + Proyeccion PCA\nDistancia manhattan, K=2")
+```
+
+En las gráficas, gracias a la primera componente es posible diferenciar ambos clusters de manera bastante precisa. Esto indica que estas combinaciones de dimensiones son útiles para diferenciar los clusters. Las respectivas representaciones de los clusters de las componentes restantes se encuentran en el *anexo 2.13.3*.
+
+# Interpretación de los resultados del clustering
+
+En primer lugar, se a realizado un análisis de PCA completo para ver cuáles de las variables utilizadas en el clustering han contribuido más a la determinación de los clusters obtenidos mediante k-medoides y distancia de Manhattan. Todo esto se desarrolla en el *anexo 2.15.1* y *anexo 2.15.2*.
+
+Para complementar o ayudar a la interpretación anterior de los clusters mediante PCA, se va a realizar un gráfico descriptivo del perfil de cada cluster para observar las diferencias entre ellos. Para ello, calcularemos la media de cada variable para cada cluster.
+
+```{r Clustering - Perfiles, fig.width=6, fig.height=4}
+
+misclust = factor(clust6$cluster)
+
+par(mar=c(7, 4, 4, 2) + 0.1)
+par(cex.axis=0.7)
+
+mediasCluster = aggregate(datos, by = list("cluster" = misclust), mean)[,-1]
+rownames(mediasCluster) = paste0("c", 1:2)
+
+matplot(t(mediasCluster), type = "l", col = rainbow(6), ylab = "", xlab = "", lwd = 2,
+        lty = 1, main = "Perfil medio de los clusters", xaxt = "n")
+axis(side = 1, at = 1:ncol(datos), labels = colnames(datos), las = 2)
+legend("topleft", as.character(1:2), col = rainbow(6), lwd = 2, ncol = 3, bty = "n")
+```
+
+En el *anexo 2.15.3* es posible ver exactamente los valores de las medias obtenidos en formato tabular (además de este gráfico de perfil).
+
+Los equipos del cluster 1 se caracterizan por tener un valor alto en los puntos por partido jugado, las diferencia de goles esperado cada 90 minutis y el porcentaje de posesion, así como el porcentaje de pase completados y los tiros o tiros a puerta cada 90 minutos minutos y el ratio de goles por tiro o tiro a puerta. 
+
+Mientras que el segundo cluster tiene valores más grandes solamente en la distancia recorrida por el conjunto del equipo cada 90 minutos así como los goles encajado por 90 minutos.
+
+En resumen, los dos clusters creados dividen las observaciones en equipos ganadores y perdedores, siendo los primeros los que tienen valores más altos en las variables de ataque, posesión y tiros a puerta, y los segundos los que tienen valores más altos en las variables de goles encajados, por lo que podemos afirmar que el clúster tiene coherencia y se han divido correctamente las observaciones.
+
+Por último, se va a ver la relación de los clusters con la variable Rk, es decir, se  pretende confirmar que los clusters dividen los equipos que quedan en posiciones altas de la clasificación (cluster con equipos ganadores) y los equipos peor clasificados (cluster con equipos perdedores).Para estudiar esto, se muestra en el *anexo 2.15* un gráfico de caja y bigotes y posteriormente un ANOVA . Además, se han estudiado también  qué porcentaje de equipos de cada liga hay en cada cluster, también comprobando si existe influencia de la liga de cada equipo para ser clasificado en un cluster u otro mediante un test de Pearson. Todo esto se encuentra detallado en este anexo mencionado, a continuación explicamos las conclusiones.
+
+El gráfico de bigotes nos confirma que los dos clusters dividen perfectamente los equipos ganadores y perdedores ya que hay unas diferencias significativas entre los clusters en cuanto a la variable Rk. Esto se confirma con el test ANOVA ya que presenta diferencias significativas en la variable Rk para los dos clusters.
+
+Por último, nuestro test de Pearson tiene un  p-valor de 0.3379 por lo que no podemos rechazar la hipótesis nula, es decir, no hay relación entre los clusters y las ligas (las variables son independientes). Por ende, no hay suficiente información para concluir que existe una relación significativa entre el clúster y la liga a la que pertenece el equipo.
+
+# PLS
+
+```{r}
+
+library(caret)
+library(ROSE)
+library(MASS)
+library(MLmetrics)
+library(knitr)
+
+library(ropls)
+
+library(viridis)
+
+library(knitr)
+
+library(caret)
+
+library(MASS) 
+```
+## Partial Least Squares Regression (PLS)
+```{r lectura  base de datos inicial}
+equiposPLS <- bd_def
+rownames(equiposPLS)=equiposPLS$Id
+```
+
+```{r RUTAS}
+
+#/Users/jdj/Library/CloudStorage/OneDrive-UPV/Trabajo_MDP/bd_atd_en.csv
+#/Users/artemmindlin/Library/CloudStorage/OneDrive-Bibliotecascompartidas:UPV/Samuel Mir Arribas - Trabajo_MDP/bd_atd_en.csv
+#/Users/anava/Documents/CIENCIA DE DATOS/2do año/2do cuatri/MDP I/PROYECTO_MDP/bd_atd_en.csv
+#/Users/samue/OneDrive - UPV/Trabajo_MDP/bd_atd_en.csv
+```
+### Lectura y preparación de datos
+A continuación, se va a realizar un modelo PLS que nos permita predecir a través de las características de cada equipo la posición que tendrán en su liga nacional, además de poder relacionar las variables X con nuestra variable Y.
+
+Antes de nada, eliminamos una gran parte de nuestras variables para interpretar de forma más sencilla la relación entre las variables X y la variable Y. Para ello, eliminamos variables las cuales a nivel futbolístico representen conceptos muy parecidos, por ejemplo, variables que miden características ofensivas diferentes pero al final son aspectos ofensivos de un equipo de fútbol. Además, también eliminamos las variables de tipo categórico las cuales no nos interesan para predecir la posición en la liga de cada equipo, como la Liga, el año de la temporada o el id, ya que sólo queremos variables que cuantifiquen aspectos del juego.
+
+```{r}
+equiposPLS <- equiposPLS[, !colnames(equiposPLS) %in% c("MP", "X0.Age", "X0...P", "X0.G.A.PK.90", 
+                                                        "X0.xG.xAG.90", "X0.G.A.90", "X0.npxG.90", 
+                                                        "X0.npxG.xAG.90", "X1.Performance.CS", 
+                                                        "X3.Short.Cmp.", "X3.Medium.Cmp.", "X3.Long.Cmp.", 
+                                                        "X5.Standard.Sh.90", "X5.Standard.SoT.90", 
+                                                        "X5.Standard.G.SoT", "X5.Standard.Dist", 
+                                                        "League", "Season", "Squad", "Id")]
+
+```
+### Estimación del modelo y del número de componentes
+Después de esto, lo que hacemos es dividir nuestra bddd en datos de entrenamiento (80%) y test (20%).
+```{r}
+set.seed(100)
+trainFilas = createDataPartition(equiposPLS$Rk, p=0.8, list=FALSE)
+Xtrain = subset(equiposPLS[trainFilas,], select = -Rk)
+ytrain = equiposPLS$Rk[trainFilas]
+Xtest = subset(equiposPLS[-trainFilas,], select = -Rk)
+ytest = equiposPLS$Rk[-trainFilas]
+```
+
+Ahora escalamos la matriz X porque las variables están medidas en distintas unidades. También se escalará Y y todo esto se hará directamente con la función opls(). Estimaremos el número de componentes óptimo mediante validación cruzada k-fold, con k=10. Después de aplicar la función, el modelo estima el mejor número de componentes en 5, pero haciendo un gráfico observando la R2y y Q2 con diferentes componentes, elegimos 2 como  número optimo de componentes de nuestro modelo. Todo este proceso se encuentra explicado y demostrado en el anexo PLS.
+```{r}
+myplsfinal = opls(x = Xtrain, y = ytrain, predI = 2, crossvalI = 10, scaleC = "standard", permI = 30,fig.pdfC=FALSE)
+```
+## Validación del modelo PLS
+### Detección de anómalos severos con T2-Hotelling
+Al haber seleccionado 2 componentes, identificaremos los anómalos extremos con el gráfico que se encuentra en el anexo PLS.
+
+```{r}
+misScores = myplsfinal@scoreMN
+varT = apply(misScores, 2, var)
+miT2 = colSums(t(misScores**2) / varT)
+N = nrow(Xtrain)
+A = 3
+F95 = A*(N**2 - 1)/(N*(N - A)) * qf(0.95, A, N-A) 
+F99 = A*(N**2 - 1)/(N*(N - A)) * qf(0.99, A, N-A)
+```
+
+Tenemos 2 valores anómalos (por encima del límite del 99%). Estos son algunos equipos que ya observamos en análisis anteriores como en PCA y que no eliminaremos por tener características que pueden ayudar a explicar la variable respuesta.
+
+## Detección de casos atípicos con la SCR (distancia al modelo)
+En el gráfico siguiente del anexo PLS representamos la Suma de Cuadrados Residual y sus límites de confianza al 95% y 99%.
+```{r}
+myT = myplsfinal@scoreMN
+myP = myplsfinal@loadingMN
+myE = scale(Xtrain) - myT%*%t(myP) 
+mySCR = rowSums(myE^2)   # SPE 
+
+```
+
+Observamos que existen  7  equipos que presentan un SCR por encima del límite de 99%. Como no se superan el 5% de observaciones que se consideran anómalos moderados y además,  se podrían considerar falsas alarmas ya que no distan en exceso del límite (menos de dos veces dicho límite), no descartaremos ninguna observación para nuestro modelo.
+
+
+### Relación lineal entre scores
+A continuación, se asegura como para cada componente la relación lineal entre X e Y disminye de la primera a la segunda componente, lo cuál corresponde a lo que respalda la  teoría del PLS. Es por esto, que podemos asumir que se cumple el supuesto de linealidad del modelo PLS. Para confirmar esto,  se proyecta en el anexo PLS el gráfico que muestra la relación de linealidad entre los scores de X y de Y para cada componente.
+
+
+## Interpretación del modelo PLS
+Mediante los siguientes gráficos se obtienen las conclusiones para explicar la relación entre nustras variables X y la variable Y. Es decir, se observan qué variables futbolísticas de un equipo son realmente importantes para  explicar el puesto en el que quedan en la clasificación.
+
+```{r}
+par(mfrow = c(1,2))
+plot(x = myplsfinal, typeVc = "x-score", parCompVi = c(1, 2), 
+     parLabVc = rep("x", nrow(Xtrain)),)
+
+```
+Se observa como la primera componente divide bastante bien a los equipos según la posición en la que ha quedado en la liga. La división va de equipos en mejores posiciones (1º,2º,3º...) a los equipos peor clasificados (18,19,20).
+
+```{r}
+plot(x = myplsfinal, typeVc = "xy-weight",
+     parCexN = 0.8, parCompVi = c(1, 2), parPaletteVc = NA, 
+     parTitleL = TRUE, parCexMetricN = NA)
+```
+Observando  el gráfico de weights, podemos sacar las siguientes conclusiones. En primer lugar, observamos que nuestra base de datos no tiene muchas variables 'negativas', es decir, la mayoría de estadísticas de las que se tiene información de los equipos recogen aspectos positivos de los diferentes ámbitos del juego como ataque,defensa o portería. Esto lo deducimos ya que vemos que nuestra variable Y se encuentra bastante sola en nuestro gráfico de pesos, esto quiere decir que para valores altos de la Y, que vienen a ser las peores posiciones de las ligas, existen pocas variables que tengamos que se relacionen positivamente con tener una mala posición. Las únicas que están algo relacionadas positivamente son X0...Pl y X1.Performance-GA-90, y esto tiene sentido ya que estas variables son jugadores usados en la temporada por el equipo y goles en contra de media cada 90 minutos . Esto cuadra, ya que los equipos que quedan en las peores posiciones, utilizan muchos jugadores diferentes del club hasta los canteranos para intenar revertir la situación cuando los jugadores habituales no están rindiendo. Además, también tiene lógica que los equipos que peor quedan en liga, sean los que más goles en contra tengan por partido de media.
+
+En contra partida, se puede observar como todas las variables relacionadas con la cantidad de disparos a puerta, goles y asistencias cada 90 minutos, paradas cada 90 minutos y porcentajes de aciertos en aspectos ofensivos (variables con X0 y X1 delante), están inversamente correlacionados con Y, esto quiere decir que a mayores valores tengan estas variables, menor será la Y, es decir, corresponderá a las mejores posiciones en la clasificación (1º,2º...). Las variables que se encuentran en el centro del gráfico no explican una parte importante de la variable Y.
+
+El score plot que colorea las observaciones por la posición en la clasificación de su liga confirma estas conclusiones.
+
+
+## Medidas del error en PLS
+Para finalizar el estudio con el modelo PLS, vamos a observar las medidas del error que tiene nuestro modelo. Al tener los datos divididos en train y test, podemos predecir la variable Y a partir de las variables X de nuestros datos test, y observar a partir de los datos test las medidas del error que  para cada una de las variables en Y. El código y gráfico que nos explica el RMSE y CV-RMSE que tenemos se encuentra en el anexo PLS. Obtenemos que RMSE=2 y CV_RMSE=0.2
+
+Las medidas de error obtenidas nos sugieren que nuestro modelo PLS es bastante preciso. Al tener un RMSE igual a 2, esto quiere decir que en promedio, las predicciones de nuestro modelo PLS están desviadas del ranking real en aproximadamente 2 posiciones.  Por ejemplo, si nuestro modelo predice que un equipo estaría en la posición 10, es probable que en realidad esté entre la posición 8 y 12. Teniendo en cuenta que el fútbol es un deporte en el que pueden pasar muchas cosas en 1 año de liga, esta precisión es bastante aceptable para nuestro modelo PLS. Además, el CV-RMSE igual aproximadamente a 0.2, indica que el RMSE es  el 20% del promedio del ranking real de los equipos en las diferentes ligas. Esto sugiere que el RMSE es relativamente pequeño en relación con la escala de los valores reales de la variable de respuesta ranking,  que va del 1 al 20 en la mayoría de ligas.
+
+
+## Análisis Discriminante
+
+A continuación, vamos a realizar un método supervisado de clasificación con el objetivo de predecir si un equipo estará en puestos de competiciones europeas o no. Hemos desarrollado una extensa y clarificadora introducción de la idea que queremos llevar a cabo en el anexo. En él, explicamos la forma en la que se reparten los puestos europeos y planteamos posibles métodos similares al que hemos escogido para abordar el problema.
+
+Preparemos los datos y las librerías que vamos a usar.
+
+```{r Lectura de datos y librerías a usar}
+# Leemos los datos 
+equipos <- read.csv("/data/BDD_def.csv")
+# Cargar librerías necesarias
+library(caret)
+library(ROSE)
+library(MASS)
+library(MLmetrics)
+library(knitr)
+```
+
+A continuación, creamos la función que nos permita crear una nueva variable que determine si el equipo jugó en competiciones europeas o no.
+
+```{r Creación columna discirminante}
+#Creamos la función para hacer nuestra nueva columna
+crear_variable_europeas <- function(datos) {
+  datos$European_competitions <- "FALSE"  # Inicializar la columna con FALSE por defecto
+  
+  for (i in 1:nrow(datos)) {
+    equipo <- datos$Squad[i]
+    liga <- datos$League[i]
+    posicion <- datos$Rk[i]
+    
+    if (liga == "Ligue-1" && posicion <= 6) {
+      datos$European_competitions[i] <- "TRUE"
+    } else if ((liga == "Bundesliga" || liga == "Serie-A" || liga == "La-Liga" || liga == "Premier-League") && posicion <= 7) {
+      datos$European_competitions[i] <- "TRUE"
+    }
+  }
+  
+  return(datos)
+}
+
+# Crear la nueva variable "European competitions" en nuestros datos
+equipos <- crear_variable_europeas(equipos)
+
+```
+
+En los anexos queda detallado el análisis del balanceo de la variable Y. La consideramos balanceada a la variable.
+Hemos hecho un tratamiento de los datos, eliminando ciertas variables que no interesaban tener en cuenta. Este está reflejado y justificado en el anexo. 
+
+```{r Tratamiento de los datos}
+
+#Crear variables dummy para la variable "League"
+dummy_league <- model.matrix(~ League - 1, data = equipos)  # "-1" para evitar la columna de intercepto
+
+colnames(dummy_league) <- sub("League", "", colnames(dummy_league))  # Cambiar nombres de las columnas
+#El uso de esta línea de código quita la palabra League de los nombres de las columnas resultantes.
+
+
+# Agregar las variables dummy al conjunto de datos original
+equipos <- cbind(equipos, dummy_league)
+
+# Eliminar las variables "Rk", "Squad", "League" y "European_competitions", para crear variablesX
+variablesX <- equipos[, !colnames(equipos) %in% c("Rk", "Squad", "Season","Id", "League", "European_competitions")]
+
+# Creamos variableY
+variableY <- as.data.frame(equipos$European_competitions)
+colnames(variableY) <- "European_competitions" 
+
+```
+
+Antes de continuar, cabe destacar que, también en los anexos podemos observar la comprobación que hemos realizado para verificar si nuestras variables seguían una distribución normal. Es cierto que en la práctica no se suele hacer, pero hemos decidido que puede ser interesante para poder garantizar el funcionamiento de nuestro análisis discriminante.
+
+Realizamos la división del conjunto de datos en un conjunto de entrenamiento y un conjunto de prueba. En los anexos queda comprobado que siguen la misma distribución que los datos originales. 
+
+```{r División del conjunto de datos}
+set.seed(123)  # Para reproducibilidad
+trainIndex <- createDataPartition(equipos$European_competitions, p = 0.8, 
+                                  list = FALSE, 
+                                  times = 1)
+
+
+# Unir los data frames por columnas, dejando las variablesX a la izquierda y en último lugar la variable que vamos a predecir, variableY
+data_unido = cbind(scale(variablesX), variableY)
+
+trainData <- data_unido[trainIndex, ]
+testData <- data_unido[-trainIndex, ]
+```
+
+Antes de comenzar con el modelo, vamos a establecer el método de validación cruzada que utilizaremos. Debido a que no tenemos un número muy pequeño de observaciones, hemos decidido utilizar un k-fold. En este caso, con k=10. De esta forma se generarán 10 particiones en nuestros datos (60 observaciones aproximádamente). Dado que 588 observaciones no es un conjunto de datos muy pequeño, 5 repeticiones deberían ser suficientes para estabilizar las estimaciones.
+
+```{r}
+myTrainControl = trainControl(method = "repeatedcv",  # k-fold
+                              number = 10,  # num folds
+                              repeats = 5) # num veces a repetir CV
+```
+
+Comenzamos con la creación del modelo.
+
+```{r Análisis discriminante, warning=FALSE} 
+#para que no nos salten los 51 avisos de colinealidad
+
+# Fijamos la semilla aleatoria para que los resultados de la CV sean los mismos en cada ejecución
+set.seed(100) 
+
+#Creamos el modelo
+modeloTR = train(European_competitions ~ ., data = trainData, method='lda', 
+                 trControl = myTrainControl)  
+modeloTR
+```
+
+Existe una gran multicolinealidad en nuestro modelo. Esto puede hacer que las predicciones generadas no sean fiables y que los coeficientes discriminantes sean inestables. Por lo tanto, es esencial ir con cuidado los resultados del modelo discriminante. Primero comprobaremos que nuestro modelo discrimina de forma correcta dentro de nuestros datos de entrenamiento. Si no es así, no merece la pena continuar con este modelo. En cambio, si lo hace de forma correcta, continuaremos comprobando su funcionamineto con los datos de test, "testData".En los anexos, podemos visualizar las medidas del error de predicción del modelo dentro de los datos de entrenamiento.
+
+Una vez visto el correcto funcionamineto dentro de los datos de entrenamiento, comprobaremos con los datos de test. Decimos que el modelo discrimina de manera correcta porque podemos ver indicadores como la precisión, sensibilidad, especifidad con valores muy cercanos a 1. Al igual que para las medidas del error de predicción del modelo para el DataTrain, en el DataTest, también podemos observar indicadores óptimos. Podemos observar como la exactitud disminuye un poco para los datos de test. Esto entra dentro de lo común, ya que el error que se suele estimar para los propios datos de entrenamiento suele ser más optimista. Por lo que podemos decir que el modelo discrimina de forma correcta. En los anexos, al igual que para la anterior, podemos ver esta segunda comprobación.
+
+Para continuar evaluando la precisión del modelo vamos a graficar el gráfico de la curva ROC del modelo LDA para los testData. Esta se muestra en los anexos. Como podemos observar el área baja la curva ROC es muy alta, muy cercana a 1, por lo que los resultados nos siguen indicando de que se trata de un buen modelo de discriminación. 
+
+En los anexos podemos observar un análisis de cuál de nuestras más variables es la más discriminate. 
+
+Vistos los resultados, si razonamos desde el punto de vista futbolístico parece tener lógica lo que nos muestran los resultados. En este caso, las variables con menos poder discriminante son las Ligas en las que juega cada equipo. Teniendo en cuenta que aproximadamente en todas las ligas entran el mismo número de equipos, esto tiene bastante sentido. Otras variables que tampoco tienen mucha importancia a la hora de discriminar son los penaltis parados, o las entradas completadas de forma eficaz. Son variables, que por norma general no influyen mucho en los resultados de un equipo a lo largo de una temporada completa. 
+En contraposición, las variables que más discriminan a la hora de ver si el equipo se clasificará a competiciones europeas, son las que están directamente relacionadas con el gol. Un equipo que mete muchos goles, evidentemente va a estar en lo más alto de la tabla y en consecuencia, clasificará para puestos europeos. Por lo que estas estimaciones parecen entrar dentro de lo correcto y lo esperado. Esto mismo ya lo habíamos visto en los resultados del PLS, donde decíamos que estas variables estaban positivamente relacionadas con la posición final de un equipo en la temporada.
+En conslusión, podemos decir que el modelo discriminante que hemos generado es efectivo. 
+
+
+## ANEXOS
+
+### PCA
+
+```{r}
+base=bd_def
+categ = descFut$variable[descFut$tipo == "text"]
+for (cc in categ) {
+  bd_def[,cc] = factor(bd_def[,cc])
+}
+K=4
+res.pca=PCA(bd_def,scale.unit = TRUE,graph=FALSE,ncp=K,quali.sup=which(descFut$tipo == "text"))
+
+```
+
+
+### Anómalos BOXPLOT
+
+```{r anómalos BOXPLOT}
+# Crear un conjunto de datos de ejemplo (reemplázalo con tus datos)
+datos_numerical <- bd_def[, descFut$variable[descFut$tipo == "numerical"]]
+
+# Establecer márgenes
+par(mar = c(9, 4, 2, 2))
+
+# Crear boxplots para cada variable mostrando solo los puntos atípicos
+boxplot(datos_numerical, las = 2, outline.col = rainbow(length(datos_numerical)), ylab = "Valor")
+```
+
+Se observa que existen valores anómalos en un gran número de variables.
+
+Gráficamos histogramas para las variables que tienen los valores anómalos más destacables que son : 0-Poss, 1-Perfomance:Save% y 1-Penalty Kicks:Save%
+
+```{r gráficos de variables con anómalos}
+
+variables_anomalos <- c("0-Poss", "1-Performance:Save%", "1-Penalty Kicks:Save%")
+
+# Establecer el diseño de la disposición de los gráficos
+par(mfrow = c(1, length(variables_anomalos)))
+
+# Crear histogramas para cada variable
+for (variable in variables_anomalos) {
+  hist(bd_def[[variable]], main = paste("Histograma de", variable), xlab = variable, col = "lightblue", border = "black", breaks = 30)
+}
+```
+
+### 1er PCA para determinar el número de componentes principales
+
+```{r 1er PCA para determinar el número de componentes principales}
+library(mice)
+library(FactoMineR)
+library(factoextra)
+res.pca = PCA(bd_def,scale.unit = TRUE,graph = FALSE,ncp = 10,quali.sup=which(descFut$tipo == "text"))
+eig.val = get_eigenvalue(res.pca)
+VPmedio = 100*(1/nrow(eig.val))
+fviz_eig(res.pca , addlabels = TRUE)+
+  geom_hline(yintercept=VPmedio,linetype=2,color="red")
+
+```
+### PCA varianza del 1er PCA
+```{r PCA varianza % 1er PCA}
+library(knitr)
+kable(eig.val[1:6,])
+```
+
+### Loading plot 1ra y 3ra componente principal
+```{r loading plot 1ra y 3ra componente principal}
+fviz_pca_var(res.pca, axes = c(1,3), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),labelsize = 2)
+#componentes 1 y 3
+```
+Si proyectamos sobre la componente 1 y 3, se observa como la componente 1 acapara la mayoría de explicación de las variables, en cambio la 3 explica alguna variable de los porteros y defensiva, pero , como se ve en su porcentaje de variabilidad explicado, no aporta mucho al estudio. Además, se observa como la mayoría de variables se mueven hacia el lado derecho de la primera componente principal, y la variable ranking se sitúa al otro lado, inversamente relacionada con estas variables. Esto refuerza la explicación de que cuanto mayor sean los valores de un equipo en la mayoría de variables, menor será su puntuación en la variable ranking, es decir, ocupará los primeros puestos de la clasificación de su liga.
+
+
+## Validación del modelo PCA
+
+### Detección de anómalos con T2-Hotelling
+
+En este caso, se ha calculado el estadístico T2 Hotelling para cada observación y se ha comparado con los percentiles 95 y 99 de la distribución F con K y I-K grados de libertad, donde K es el número de componentes principales e I es el número de observaciones.Este estadístico es usado para determinar si la observación es un anómalo extremo.
+
+
+```{r T2-Hotelling_mem}
+misScores = res.pca$ind$coord[,1:K]
+miT2 = colSums(t(misScores**2)/eig.val[1:K,1])
+I = nrow(bd_def)
+F95 = K*(I**2 - 1)/(I*(I - K)) * qf(0.95, K, I-K)
+F99 = K*(I**2 - 1)/(I*(I - K)) * qf(0.99, K, I-K)
+
+plot(1:length(miT2), miT2, type = "p", xlab = "Scores", ylab = "T2")
+abline(h = F95, col = "red1", lty = 2, lwd = 2)
+abline(h = F99, col = "red4", lty = 2, lwd = 2)
+```
+
+Podemos observar que hay un cierto conjunto de valores detectatos como anómalos (con un nivel de confizanza del 99%) los cuales son los siguientes.
+
+```{r anomalos T2 99%_mem}
+anomalos = which(miT2 > F99)
+anomalos
+```
+Posteriormente, se procedió a ver las contribuciones de cada variables sobre estos datos. De esta forma, observaremos las variables que más influyen en que dichas observaciones sean anómalas extremas.
+
+```{r Contribución T^2_mem}
+contribT2 = function (X, scores, loadings, eigenval, observ, cutoff = 2) {
+  # X is data matrix and must be centered (or centered and scaled if data were scaled)
+  misScoresNorm = t(t(scores**2) / eigenval)
+  misContrib = NULL
+  for (oo in observ) {
+    print(rownames(misScores)[oo])
+    print(misScores[oo,])
+    misPCs = which(as.numeric(misScoresNorm[oo,]) > cutoff)
+    lacontri = sapply(misPCs, function (cc) (misScores[oo,cc]/eigenval[cc])*loadings[,cc]*X[oo,])
+    lacontri = rowSums((1*(sign(lacontri) == 1))*lacontri)
+    misContrib = cbind(misContrib, lacontri)
+  }
+  colnames(misContrib) = rownames(misScoresNorm[observ,])
+  return(misContrib)
+}
+
+# Recuperamos los datos utilizados en el modelo PCA, centrados y escalados
+futbolCE = bd_def[,descFut$tipo == "numerical"]
+futbolCE = futbolCE[,setdiff(colnames(futbolCE), c("Squad", "League", "Season", "Id"))]
+futbolCE = scale(futbolCE, center = TRUE, scale = TRUE)
+X = as.matrix(futbolCE)
+
+# Calculamos los loadings a partir de las coordenadas de las variables
+# ya que la librería FactoMineR nos devuelve los loadings ponderados 
+# por la importancia de cada componente principal.
+misLoadings = sweep(res.pca$var$coord, 2, sqrt(res.pca$eig[1:K,1]), FUN="/")
+# Calculamos las contribuciones
+mycontrisT2_1 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = which(miT2 > F99)[1],
+                        cutoff = 2)
+
+mycontrisT2_2 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = which(miT2 > F99)[2],
+                        cutoff = 2)
+
+mycontrisT2_3 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = which(miT2 > F99)[3],
+                        cutoff = 2)
+
+par(mar = c(10,2.3,3,1))
+barplot(mycontrisT2_1[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(bd_def)[which(miT2 > F99)[1]]))
+
+barplot(mycontrisT2_2[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(bd_def)[which(miT2 > F99)[2]]))
+
+barplot(mycontrisT2_3[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(bd_def)[which(miT2 > F99)[3]]))
+```
+Con estos gráficos, conocemos que el Getafe 2018-2019 es anómalo extremo porque posee valores muy altos o muy bajos en las variables 3-Total:Cmp%, 3-Short:Cmp% y 3-Medium:Cmp%, que son variables relacionadas con los pases efectuados por el equipo. Por otro lado la Juventus 2017-2018 es anómalo extremo porque tiene valores muy altos o muy bajos en variables como 1-Performance:CS%, 4-Take-Ons:Tkld% o 1-Performance:GA90 que son variables tanto del portero como de la defensa con entradas y de los goles y asistencias.
+
+Por último, el Bayern Múnich 2017-2018 que tiene valores muy altos o bajos en las variables 2-Challenges:Tkl%, 4-Take-Ons:Tkld% y 4-Take-Ons:Succ%, que son variables de la defensa del equipo.Observando dichas observaciones en el conjunto de datos original,se afirma que el Bayer Munich esa temporada defendio anomalamente bien.
+
+A continuación, se generan dos score plots que muestran las observaciones en las componentes principales y resaltan visualmente las observaciones anómalas del estadístico T2 Hotelling.
+
+## Interpretación del modelo PCA
+
+### Gráficos de scores viendo si son anómalos
+```{r gráficos de scores viendo si son anómalos_mem}
+library(grid)
+library(gridExtra)
+
+p1 = fviz_pca_ind(res.pca, axes = c(1,2), geom = c("point"),
+                  habillage = factor(miT2 > F95)) +
+  tune::coord_obs_pred()#ajusta los ejes del gráfico para que coincidan con la varianza observada y predicha
+
+p2 = fviz_pca_ind(res.pca, axes = c(1,3), geom = c("point"), 
+                  habillage = factor(miT2 > F95)) +
+  tune::coord_obs_pred() 
+#en los axes se especifica sobre que comp. principales proyectar
+  
+
+grid.arrange(p1,p2, nrow = 1)
+```
+
+También se muestra el biplot mencionado al final del análisis con PCA
+```{r biplot }
+fviz_pca_biplot(res.pca, axes = c(1,2), labelsize = 3,
+                label = "var", repel = TRUE)
+
+```
+
+A continuación se muestran las contribuciones de las variables en cada componente principal.
+```{r contribuciones a c.principales1}
+fviz_contrib(res.pca, choice = "var", axes = 1)
+```
+```{r contribuciones a c.principales2}
+fviz_contrib(res.pca, choice = "var", axes = 2)
+```
+
+```{r contribuciones a c.principales3}
+fviz_contrib(res.pca, choice = "var", axes = 3)
+```
+```{r}
+fviz_contrib(res.pca, choice = "var", axes = 4)
+```
+
+A continuación se muestra el score plot mencionado en la memoria en PCA que colorea los equipos según su liga.
+```{r score plot league}
+fviz_pca_ind(res.pca, axes = c(1,2), geom = c("point"), 
+              repel = TRUE, labelsize = 2, habillage = "League")
+
+```
+
+## Clustering
+## Lectura y preparación de datos (Anexo 2.1)
+
+Se utilizarán los datos de fútbol del proyecto. Como ya la procesamos y guardamos, solo tenemos que cargar los datos guardados. Añadiremos a la tabla auxiliar una columna 0-1 que indique qué variables corresponden a los parámetros escogido para el Clustering (1). En este caso se han escogido todas las variables cuantitativas y se han excluído las categóricas.
+
+```{r Clustering - Lectura de datos (Anexo 2.1.1)}
+load("Futbol.rdata", verbose = TRUE)
+load("datosClustering.RData")
+descFut = data.frame(descFut, "stats" = c(rep(0,3),rep(1,2),rep(0,2),rep(1,29),rep(0,3)))
+```
+
+El objetivo es encontrar equipos en temporadas en específico con características parecidas. Por ello mismo se usarán las variables numéricas quee cuantifiquen las cacracterísticas básicas de cada equipo. Después, ya trataremos de relacionar los clusters obtenidos con la variable *League* y *Rk*, y/o con otras variables no consideradas en el análisis.
+
+Se escalarán los datos, puesto que cada variable está medida en diferentes unidades y magnitudes y puede interferir en la agrupación.
+
+```{r Anexo 2.1 - Escalado y centrado de datos (Anexo 2.1.2)}
+datos_clust = bd_def[,descFut$stats == 1]
+datos_clust = scale(datos_clust, center = TRUE, scale = TRUE)
+```
+
+## PCA inicial (Anexo 2.2)
+
+Es importante definir las componentes en las que se basará nuestros clusters pues 30 variables podrían suponer una carga mayor de la necesaria al sistema operativo.
+
+```{r Clustering - PCA inicial (Anexo 2.2.1)}
+res.pca_Clust = PCA(datos_clust,graph = FALSE,ncp = 10)
+eig.val = get_eigenvalue(res.pca_Clust)
+VPmedio = 100*(1/nrow(eig.val))
+fviz_eig(res.pca_Clust , addlabels = TRUE)+
+  geom_hline(yintercept=VPmedio,linetype=2,color="red")
+
+kable(eig.val[1:6,],
+      format='html',
+      caption='Tabla de las 6 mayores dimensiones',
+      col.names=c('Valor','% Varianza','% Varianza Acumulativa'),
+      align='c')
+```
+
+Observando el PCA de scores no se puede observar nada del gráfico debido a la solapación de etiquetas. Pero se observa como la primer componente aglomera más del 50% de la variabilidad de los datos. Igualmente las siguientes 3 componentes también serán de interés que en su conjunto suman un 21% más de variabilidad. Por tanto, se escogerán las 4 primeras componentes para el PCA.
+
+```{r Clustering - PCA (k definido) (Anexo 2.2.2)}
+K=4
+res.pca=PCA(datos_clust,graph=FALSE,ncp=K)
+
+fviz_pca_var(res.pca, axes = c(1,2), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"))
+
+fviz_pca_var(res.pca, axes = c(1,3), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"))
+
+```
+
+Con este resultado se tiene que existen múltiples variables solapadas en el gráfico de loadings. Esto supone una redundancia que no aporta información adicional al PCA. Por ello, antes de proceder con el análisis de clustering de observaciones, se realizará una clusterización de variables con una alta correlación. Así se eliminarán aquellas variables con poca distancia de correlación.
+
+## Clustering de Variables (Anexo 2.3)
+
+Se utilizarán los datos de fútbol del proyecto de Clustering de observaciones. Como ya la procesamos y guardamos, solo tenemos que cargar los datos guardados. Además, en este caso se tiene que transponer para que las observaciones sean las variables y las columnas las observaciones.
+
+```{r Clustering Variables - Trasposición (Anexo 2.3.1)}
+datos_transpuestos = t(datos_clust)
+```
+
+### Distancias Clustering de Correlaciones
+
+```{r Clustering Variables - Distancias (Anexo 2.3.2)}
+midist_pearson <- get_dist(datos_transpuestos, stand = FALSE, method = "pearson")
+fviz_dist(midist_pearson, show_labels = TRUE, lab_size = 5,
+          gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+
+midist_spearman <- get_dist(datos_transpuestos, stand = FALSE, method = "spearman")
+fviz_dist(midist_spearman, show_labels = TRUE, lab_size = 5,
+          gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+
+midist_kendall <- get_dist(datos_transpuestos, stand = FALSE, method = "kendall")
+fviz_dist(midist_kendall, show_labels = TRUE, lab_size = 5,
+          gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+
+```
+
+En el mapa de calor,  podemos observar que puede haber dos agrupaciones grandes de variables, así como otros pequeños clusters que también tienen cierta cercanía en cuanto a las distintas distancias calculadas se refieren.  Además, podemos observar que en los tres mapas de calor utilizados, existen un cierto número de variables las cuales parecen estar bastante alejadas del resto. Esto puede ser un indicativo de que existen variables que son muy diferentes al resto y que podrían ser consideradas como variables independientes.
+
+Para demostrar dichas agrupaciones de variables realizaremos un análisis de clustering utilizando y comparando distintos métodos de clustering. En primer lugar, utilizaremos el método de Ward, el cual es un método jerárquico que busca minimizar la varianza intra-cluster.
+
+### Método Ward Variables
+
+En primer lugar, para el método de Ward, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster.
+
+```{r Clustering Variables - Nº de clusters Ward (Anexo 2.3.3), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "ward.D2", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "ward.D2", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Observando tanto el Coeficiente de Silhouette como la variabilidad intra-cluster, podemos observar que el número óptimo de clusters es 8.
+
+```{r Clustering Variables - Dendrograma Ward (Anexo 2.3.4), fig.width=8, fig.height=6, warning=FALSE}
+clust1 <- hclust(midist_pearson, method="ward.D2")
+grupos1 <- cutree(clust1, k=8)
+table(grupos1)
+fviz_dend(clust1, k = 8,
+          cex = 0.5, color_labels_by_k = TRUE,
+          rect = TRUE)
+```
+
+Podemos observar como las variables se agrupan en 8 cluster, empezando desde izquierda a la derecha, podemos observar que el primer cluster agrupa a las variables en las veces que cuando atacante intenta regatear al defensor y pierde el balón y la segunda variable del clúster es el porcentaje que un regateador ha perdido la posesión por un jugador de nuestro equipo, por lo que tiene sentido que se encuentren agrupadas. 
+
+El segundo clúster, agrupa los goles encajados cada 90 minutas y la distancia media recorrida por un jugador de ese equipo durante los 90 minutos que dura un partido, esta agrupación tiene menos sentido ya que no parece haber una relación clara entre ambas variables, aunque es verdad que de normal los equipos que encajan más goles son lo que dominan menos los partidos y por ende corren más en el campo en busca del balón. 
+
+El tercer cluster agrupa todas las variables relacionadas con la posesión y el porcentaje de acierto de los pases en sus distintas distancias. El cuarto cluster agrupa las variables relacionadas con los goles marcados, esperados, las asistencias, las asistencias esperadas cada 90 minutos y los puntos por partido, lo cual tiene sentido dicha agrupación ya que si un equipo marca más goles, es más probable que gane más partidos y por ende tenga más puntos.
+
+El quinto cluster agrupa las variables relacionadas con los tiros a puerta, el ratio de tiros/goles, tiros a puerta/tiros y goles/tiro a puerta, es decir, el quinto cluster agrupa las variables relacionadas con la eficacia de cara a portería.
+
+El sexto cluster solamente tiene la variable del porcentaje de penaltis salvados, lo cual tiene sentido ya que es una variable que depende mucho de la capacidad del portero en los penaltis y no tiene mucho sentido agruparla con otras variables.
+
+El séptimo cluster, unicamente muestra la variable del porcentaje de veces que un jugador ha logrado regatear con éxito, es decir, el séptimo cluster muestra la capacidad regateadora de los jugadores de ese equipo esa temporada.
+
+ El octavo cluster agrupa las variables relacionadas con la calidad en la portería, ya que agrupa el porcentaje de paradas y el porcentaje de porterías a cero.
+ 
+ En general el método de Ward ha agrupado las variables de una manera bastante coherente, aunque hay algunos clusters que no tienen mucho sentido de primeras, como el segundo cluster, que agrupa los goles encajados cada 90 minutos y la distancia media recorrida por un jugador de ese equipo durante los 90 minutos, pero en general creemos que se trata de un modelo clustering bastante bueno.
+
+### Método Media Variables
+
+Ahora procederemos a realizar el análisis de clustering utilizando el método de la media, el cual busca minimizar la distancia entre los puntos y el centroide de cada cluster.
+```{r Clustering Variables - Nº de clusters Media (Anexo 2.3.5), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "average", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "average", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Después de realizar distintos números de clusters y apoyándonos en la información que nos ofrecieron los gráficos anteriores, hemos decidido que el número óptimo de clusters es 7 para el método de las medias.
+
+```{r Clustering Variables - Dendrograma Media (Anexo 2.3.6), fig.width=8, fig.height=6, warning=FALSE}
+clust2 <- hclust(midist_pearson, method="average")
+grupos2 <- cutree(clust2, k=7)
+table(grupos2)
+fviz_dend(clust2, k = 7,
+          cex = 0.5, color_labels_by_k = TRUE,
+          rect = TRUE)
+```
+
+De primeras como con el método de Ward se aisla a la variable de porcentaje de regates exitosos aislada ya que no posee ninguna relación significativa con otras variables. 
+
+El segundo clúster es el que agrupa un mayor número de variables y como en el método anterior agrupa en general todas las variables ofensivas, como goles, asistencias, goles esperados, asistencias esperadas, puntos por partido, además en este caso también se han añadido las variables de tiros a puerta, ratio de tiros/goles, tiros a puerta/tiros y goles/tiro a puerta, es decir, todas las variables relacionadas con la eficacia de cara a portería, las cuales tienen sentido que estén agrupadas juntas debido a que cuanto mejor es un tiro o más veces se tira a puerta más probable es que se marquen goles y por ende se ganen partidos. Además también agrupa las variables de posesión y de pases acertados, lo cual es coherente ya que si un equipo tiene más posesión y acierta más pases es más probable que marque más goles y gane más partidos.
+
+El tercer cluster agrupa las variables relacionadas con la calidad en la portería, ya que agrupa el porcentaje de paradas y el porcentaje de porterías a cero, lo cual tiene sentido ya que si un portero tiene un porcentaje de paradas alto y un porcentaje de porterías a cero alto es un portero de calidad.
+
+El cuarto cluster agrupa a las variables en las veces que cuando atacante intenta regatear al defensor y pierde el balón y la segunda variable del clúster es el porcentaje que un regateador ha perdido la posesión por un jugador de nuestro equipo, por lo que tiene sentido que se encuentren agrupadas, la misma agrupación que en el método de Ward.
+
+El quinto cluster unícamente muestra la variable de penaltis salvados, lo cual tiene sentido ya que es una variable que depende mucho de la capacidad del portero en los penaltis y no tiene mucho sentido agruparla con otras variables.
+
+El sexto únicamente tiene los goles encajados cada 90 minutos mientras que en el séptimo clúster posee la variable de la distancia media recorrida por un jugador de ese equipo durante los 90 minutos que dura un partido.
+
+En general, el método de la media ha agrupado las variables de una manera bastante coherente, en opinión muestra mejor que en el método de ward ya que agrupa las variables ofensivas en un solo cluster y separa en dos clusters las variables de goles encajados y la distancia media recorrida.
+
+### Método Unión Simple Variables
+
+```{r Clustering Variables - Nº de clusters Union simple (Anexo 2.3.7), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "single", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "single", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+```{r Clustering Variables - Dendrograma Union simple (Anexo 2.3.8), fig.width=8, fig.height=6, warning=FALSE}
+clust3 <- hclust(midist_pearson, method="single")
+grupos3 = cutree(clust3, k = 6)
+fviz_dend(clust3, k = 6,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+table(grupos3)
+```
+
+Como en los clusteres anteriores se aislan las variables de regates exitosos y penaltis salvados en un cluster cada uno, por su falta de relación con el resto.
+
+Además, como en el clustering con el método de medias se han agrupado todas las variables de carácter ofensivo y de posesión en un solo cluster,en este caso también  se han agrupado con esos atributos las variables de calidad en la portería, es decir, el porcentaje de paradas y el porcentaje de porterías a cero, lo cual no tiene mucho sentido ya que no hay una relación clara entre las variables de calidad en la portería y las variables ofensivas y de posesión.
+
+El cuarto cluster agrupa las variable del porcentaje de éxito que cuando atacante intenta regatear al defensor y pierde el balón y la segunda variable del clúster es el porcentaje que un regateador ha perdido la posesión por un jugador de nuestro equipo, por lo que tiene sentido que se encuentren agrupadas, la misma agrupación que en los dos métodos de clustering empleados anteriormente.
+
+El quinto cluster unícamente muestra la variable de potcentaje penaltis salvados, como se ha mostrado en los dos métodos de clustering anteriores.
+
+Por último, unícamente posee la distancia media recorrida por un jugador de ese equipo durante los 90 minutos que dura un partido, lo cual no tiene mucho sentido ya que no hay una relación clara entre ambas variables.
+
+En general, el método de la unión simple ha agrupado las variables de una manera bastante correcta, aunque hay algunas agrupaciones de los clusteres que no tienen mucho sentido, como el cluster que agrupa las variables de calidad en la portería con las variables ofensivas y de posesión. Descontando dicha discrepancia creemos que se trata de un buen método de agrupación con el método de unión simple dentro de lo que cabe.
+
+### Método Unión Completa Variables
+
+```{r Clustering Variables - Nº de clusters Union completa (Anexo 2.3.9), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "complete", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos_transpuestos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "complete", k.max = 10, verbose = FALSE, 
+                  hc_metric = "pearson") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Observando las dos gráficas anteriores y los distintos tipos de agrupaciones dependiendo del número de clusters, hemos decidido que el número óptimo de clusters es 7 para el método de la unión completa.
+
+```{r Clustering Variables - Dendrograma Union completa (Anexo 2.3.10), fig.width=8, fig.height=6, warning=FALSE}
+clust4 <- hclust(midist_pearson, method="complete")
+grupos4 = cutree(clust4, k = 7)
+fviz_dend(clust4, k = 7,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+table(grupos4)
+```
+
+Como en los clusteres anteriores se aislan las variables de regates exitosos y penaltis salvados en un cluster cada uno, por su falta de relación con el resto.
+
+Además, como en el clustering con el método de medias se han agrupado todas las variables de carácter ofensivo y de posesión en un solo cluster.
+
+El segundo cluster agrupa las variables relacionadas con la calidad en la portería, ya que agrupa el porcentaje de paradas y el porcentaje de porterías a cero, lo cual tiene sentido ya que si un portero tiene un porcentaje de paradas alto y un porcentaje de porterías a cero alto es un portero de calidad.
+
+Además, el cuarto cluster solo está formado por la variable de goles encajados cada 90 minutos y el quinto cluster únicamente posee la variable de la distancia media recorrida por un jugador de ese equipo durante los 90 minutos que dura un partido.
+Finalmente,agrupa las variable del porcentaje de éxito que cuando atacante intenta regatear al defensor y pierde el balón y la segunda variable del clúster es el porcentaje que un regateador ha perdido la posesión por un jugador de nuestro equipo.
+
+En resumen, el método de la unión completa está en nuestra opinión muy correcto, este método de agrupación es exactamente igual al método de agrupación de la media, ya que ambos métodos han agrupado las variable coherentemente y han separado correctamente cada subconjunto de variables.
+
+### Método Centroide Variables
+
+```{r Clustering Variables - Dendrograma Centroide (Anexo 2.3.11), fig.width=8, fig.height=6, warning=FALSE}
+clust5 <- hclust(midist_pearson, method="centroid")
+grupos5 = cutree(clust5, k = 6)
+
+fviz_dend(clust3, k = 6,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+table(grupos5)
+```
+
+Como último método a revisar, se ha utilizado el método de centroide, el cual busca minimizar la distancia entre los puntos y el centroide de cada cluster. En este caso, se ha decidido que el número óptimo de clusters es 6.
+
+En los dos primeros clusteres podemos observar en cada uno de ellos una única variable que son el porcentaje de penalts salvados y el porcentaje de regates exitosos, respectivamente, lo cual tiene sentido ya que son variables que no tienen relación con el resto de variables.
+Posteriormente, en el tercer cluster se agrupan todas las variables ofensivas, como goles, asistencias, goles esperados, asistencias esperadas, puntos por partido, además en este caso también se han añadido las variables de tiros a puerta, ratio de tiros/goles, tiros a puerta/tiros y goles/tiro a puerta y las variables en relación a la solidez en la portería, como el porcentaje de paradas y el porcentaje de porterías a cero.
+
+En el cuarto cluster, agrupa las variable del porcentaje de éxito que cuando atacante intenta regatear al defensor y pierde el balón y la segunda variable del clúster es el porcentaje que un regateador ha perdido la posesión por un jugador de nuestro equipo
+
+En el quinto cluster, únicamente posee la variable de goles encajados cada 90 minutos, mientras que en el sexto cluster únicamente posee la variable de la distancia media recorrida por un jugador de ese equipo durante los 90 minutos que dura un partido.
+
+En resumen, el método de centroide comparado con los otros métodos del clustering no está tan correctamente agrupado como el de las medias y la unión completa debido a que agrupa las variables de portería con las de ataque y posesión.
+
+### Validación Método Variables
+
+```{r Clustering Variables - Validación Silhouette (Anexo 2.3.12), fig.width=9, fig.height=10}
+par(mfrow = c(2,3))
+plot(silhouette(grupos1, midist_pearson), col=rainbow(8), border=NA, main = "WARD")
+plot(silhouette(grupos2, midist_pearson), col=rainbow(7), border=NA, main = "MEDIA")
+plot(silhouette(grupos3, midist_pearson), col=rainbow(6), border=NA, main = "UNIÓN SIMPLE")
+plot(silhouette(grupos4, midist_pearson), col=rainbow(7), border=NA, main = "UNIÓN COMPLETA")
+plot(silhouette(grupos5, midist_pearson), col=rainbow(6), border=NA, main = "CENTROIDE")
+```
+
+A raíz de los resultados anteriores, es difícil decantarse por un método en concreto ya que ofrecen resultados similares en gran parte de los  casos y aparecen siempre clusters bien diferenciados.
+
+Para tomar una decisión, analizaremos en primer lugar el coeficiente de Silhouette por cluster y por variable (no solamente el global como hasta ahora). Podemos observar que todas las variables analizadas tienen un coeficiente de Sihouette positivo, lo cual nos indica que no hay ninguna variable mal clasificada en un cluster que no debería estar.
+
+Como no hay ninguno mal clasificado la elección depende totalmente de nuestro criterio, en este caso,nos decantamos por el método de la unión completa ya que es el que ha agrupado las variables de una manera más coherente y ha separado correctamente cada subconjunto de variables.
+
+Por último a raíz de la creación de los cluster, se ha decidido eliminar ciertas variable para el análisis de clustering de las observaciones, ya que la información que aportan es redundante y no aportan información relevante para el análisis de clustering. Por lo tanto, se han eliminado las siguientes variables: "0-xG+xAG-90","0-G+A-90", "0-G-PK-90", "0-npxG+xAG-90", "0-xAG-90", "0-npxG-90", "0-G+A-PK-90".
+
+### Dataframe final
+
+```{r Clustering Variables - Eliminación Variables (Anexo 2.3.13)}
+datos = bd_def[,setdiff(colnames(bd_def),c("0-xG+xAG-90","0-G+A-90","0-G-PK-90","0-npxG+xAG-90","0-xAG-90","0-npxG-90","0-G+A-PK-90","Rk","Squad","League","Season","Id"))]
+```
+
+Posteriormente, los datos con las variables elegidas ya eliminadas se guardarán en un archivo .RData para poder ser utilizados en el futuro..
+
+## PCA con datos simplificados (Anexo 2.4)
+
+Aún eliminando algunas variables, es importante definir las componentes pues 23 variables podrían suponer todavía una carga mayor de la necesaria.
+
+```{r Clustering - PCA datos simplificados (Anexo 2.4.1)}
+res.pca_Clust = PCA(datos,graph = FALSE,ncp = 10)
+eig.val = get_eigenvalue(res.pca_Clust)
+VPmedio = 100*(1/nrow(eig.val))
+fviz_eig(res.pca_Clust , addlabels = TRUE)+
+  geom_hline(yintercept=VPmedio,linetype=2,color="red")
+
+kable(eig.val[1:6,],
+      format='html',
+      caption='Tabla de las 6 mayores dimensiones',
+      col.names=c('Valor','% Varianza','% Varianza Acumulativa'),
+      align='c')
+```
+
+Ejecutamos de nuevo el PCA con las variables seleccionadas y nos da un resultado muy similar al obtenido anteriormente. Se observa como la primera componente aglomera más del 50% de la variabilidad de los datos. Siguiendo en este caso la regla del codo como se ha realizado en el Análisis de Componentes Principales anterior escogeremos las 4 primeras componentes.
+
+```{r Clustering - PCA (k definido) con datos simplificados (Anexo 2.4.2)}
+K=4
+res.pca_Clust=PCA(datos,graph=FALSE,ncp=K)
+
+fviz_pca_var(res.pca_Clust, axes = c(1,2), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"))
+
+fviz_pca_var(res.pca_Clust, axes = c(1,3), repel = TRUE, col.var = "contrib",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"))
+```
+
+Ahora ya se tiene un gráfico de loadings con notablemente menos variables solapadas que no aportan información.
+
+## Datos anómalos (Anexo 2.5)
+
+Para obtener aquellos valores anormales se debe de calcular el valor T2 de Hotelling para todas las observaciones. Así posteriormente se podría establecer los rangos F95 y F99 y clasificar cada valor en sus intervalos de normalidad.
+
+```{r Clustering - T2-Hotelling (Anexo 2.5.1)}
+misScores = res.pca_Clust$ind$coord[,1:K]
+miT2 = colSums(t(misScores**2)/eig.val[1:K,1])
+I = nrow(datos)
+F95 = K*(I**2 - 1)/(I*(I - K)) * qf(0.95, K, I-K)
+F99 = K*(I**2 - 1)/(I*(I - K)) * qf(0.99, K, I-K)
+
+plot(1:length(miT2), miT2, type = "p", xlab = "Scores", ylab = "T2")
+abline(h = F95, col = "red1", lty = 2, lwd = 2)
+abline(h = F99, col = "red4", lty = 2, lwd = 2)
+```
+
+El gráfico de arriba muestra 5 valores altamente anormales con un 99% son los siguientes:
+
+```{r Clustering - Valores Anómalos T2 99% (Anexo 2.5.2)}
+anomalos = which(miT2 > F99)
+anomalos
+```
+
+Gracias a la siguiente función es posible determinar las contribuciones de cada variable en cada observación o equipo:
+
+```{r Clustering - Función de contribuciones (Anexo 2.5.3)}
+contribT2 = function (X, scores, loadings, eigenval, observ, cutoff = 2) {
+  misScoresNorm = t(t(scores**2) / eigenval)
+  misContrib = NULL
+  for (oo in observ) {
+    print(rownames(misScores)[oo])
+    print(misScores[oo,])
+    misPCs = which(as.numeric(misScoresNorm[oo,]) > cutoff)
+    lacontri = sapply(misPCs, function (cc) (misScores[oo,cc]/eigenval[cc])*loadings[,cc]*X[oo,])
+    lacontri = rowSums((1*(sign(lacontri) == 1))*lacontri)
+    misContrib = cbind(misContrib, lacontri)
+  }
+  colnames(misContrib) = rownames(misScoresNorm[observ,])
+  return(misContrib)
+}
+```
+
+La representación en varios barplots de los valores de cada variable en las observaciones anómalas. De esta manera es posible determinar aquel valor extremo de las observaciones que provoque que estas sean extremas.
+
+```{r Clustering - Contribuciones de datos anómalos (Anexo 2.5.4)}
+misLoadings = sweep(res.pca_Clust$var$coord, 2, sqrt(res.pca_Clust$eig[1:K,1]), FUN="/")
+X = as.matrix(datos)
+mycontrisT2_Getafe19_20 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 69,
+                        cutoff = 2)
+
+mycontrisT2_Getafe18_19 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 89,
+                        cutoff = 2)
+
+mycontrisT2_AtMadrid = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 103,
+                        cutoff = 2)
+
+mycontrisT2_Getafe17_18 = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 109,
+                        cutoff = 2)
+
+mycontrisT2_Bayern = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 332,
+                        cutoff = 2)
+
+mycontrisT2_Nice = contribT2(X = X, scores = misScores, loadings = misLoadings, 
+                        eigenval = eig.val[1:K,1], observ = 561,
+                        cutoff = 2)
+
+barplot(mycontrisT2_Getafe19_20[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[69]))
+
+barplot(mycontrisT2_Getafe18_19[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[89]))
+
+barplot(mycontrisT2_Getafe17_18[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[109]))
+
+barplot(mycontrisT2_AtMadrid[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[103]))
+
+barplot(mycontrisT2_Bayern[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[332]))
+
+barplot(mycontrisT2_Nice[,1],las=2, #cex.names = 0.5,
+        main= paste0("Observación: ", rownames(datos)[561]))
+```
+
+- En primer lugar destaca la aparición de tres temporadas seguidas del mismo equipo el cual es el "Getafe" desde la temporada 2017-18 hasta la 2019-20 este es conocido como el Getafe del técnico José Bordalás que fue conocido como el antifútbol por la manera tan peculiar de plantear los partidos.
+
+  -- En la temporada 2017-18 destacan en los porcentajes de pases de corta, media, larga y total distancia que fueron las variables que más aportaron para que esta observación fuese anómala, asi como los goles encajados cada 90 minutos, el porcentaje de paradas y el porcentaje de partidos con portería a 0, es decir, se podría concluir que era un equipo que no quería tener la posesión y se centraba principalmente en labores defensivas.
+
+   -- En la temporada 2018-19 tenemos los mismos atributos destacables que en la temporada pasado, por lo que se podrían sacar las mismas conclusiones.
+
+  -- En la temporada 2019-20 se observa que los atributos que más aportaron a la anormalidad de la observación fueron otra vez los porcentajes de pases, así como los goles encajados cada 90 minutos, el porcentaje de paradas y el porcentaje de partidos con portería a 0. Es decir el Getafe con el técnico Bordalás jugó tres años a un fútbol según el modelo PCA 'anómalo'.
+
+- En segundo lugar destaca el Atlético de Madrid en la temporada 2017-18, en la que los atributos que más aportaron a la anormalidad de la observación fueron los goles encajados cada 90 minutos, el porcentaje de paradas y el porcentaje de partidos con portería a 0. Es decir, el Atlético de Madrid en la temporada 2017-18 tuvo un gran nivel defensivo destacando el portero, Jan Oblak, que recibió ese año el premio Zamora por ser el portero menos goleado de toda la liga.
+
+- En tercer lugar destaca el Bayern de Múnich en la temporada 2017-18, en la que los atributos que más aportaron a la anormalidad destacan 3 variables:
+
+  -- Take-Ons Success%: indica que el jugador es hábil para superar a los defensores cuando intenta regatear, observando el dato los jugadores del Bayern ese año eran muy buenos en el uno contra uno.
+    
+  -- Take-Ons Tkld%: representa la frecuencia con la que un jugador es detenido por un defensor durante un intento de regate. En este caso observando el valor en el dataframe de datos y siendo este muy pequeño, esta variable complementa la conclusión de que los jugadores del Bayern eran muy buenos en el uno contra uno.
+    
+  -- Challenges Tkl%: este porcentaje indica la proporción de dribladores que han sido detenidos con éxito por un defensor. En este caso al ser una valor muy alto en la tabla de datos sugiere que el equipo era efectivo en detener a los oponentes que intentan driblar.
+    
+- Por último lugar, destaca el Niza de la temporada 2018-19 donde los atributos que causan una mayor anomalía son los goles por tiro y los goles por tiro a puerta, así como, la distancia recorrida y las variables relacionadas con la portería es decir el porcentaje de paradas, los goles encajados de media en 90 minutos y el porcentaje de partidos con portería a 0.
+
+Observando la base de datos centrada y escalada observamos como en portería el Niza es uno de los mejores equipos ese año de toda el mundo. así como de la distancia recorrida en el campo el cual el equipo se podría definir como intenso y trabajador por como se movían en el partido. Sin embargo, en goles por tiro o por tiro a puerta se encuentra dicho equipo en esa temporada muy por debajo en la clasificación por lo que se podría afirmar que se trataba de un equipo que le costaba mucho hacer gol.
+
+## Medida de distancia y tendencia de agrupamiento (Anexo 2.6)
+
+Para escoger la medida más correcta, compararemos dos heatmaps, uno con medida euclídea y el otro con medida manhattan.
+
+```{r Clustering - Distancia Euclídea (Anexo 2.6.1)}
+midist_euclidean <- get_dist(datos, stand = FALSE, method = "euclidean")
+fviz_dist(midist_euclidean, show_labels = TRUE, lab_size = 0.3,
+          gradient = list(low = "#00AFBB", mid = "white", high = "#FC4E07"))
+```
+
+## Hopkins (Anexo 2.6)
+
+Debido a que en la función base de get_clust_tendency se tiene en cuenta la distancia euclídea, sin posibilidad de cambiarlo, se debe de crear una variante que sí tenga en cuenta esta distancia (y todas las demás). Por ello se crea get_clust_tendency2.
+
+```{r Clustering - Función Hopkins para distancia Manhattan (Anexo 2.6.1)}
+get_clust_tendency2 <- function (data, n, distance_type = "euclidean", graph = TRUE, gradient = list(low = "red", 
+    mid = "white", high = "blue"), seed = 123) 
+{
+    set.seed(seed)
+    if (is.data.frame(data)) 
+        data <- as.matrix(data)
+    if (!(is.matrix(data))) 
+        stop("data must be data.frame or matrix")
+    if (n >= nrow(data)) 
+        stop("n must be no larger than num of samples")
+    if (!requireNamespace("reshape2", quietly = TRUE)) {
+        stop("reshape2 package needed for this function to work. Please install it.")
+    }
+    data <- na.omit(data)
+    rownames(data) <- paste0("r", 1:nrow(data))
+    plot <- NULL
+    if (graph) {
+        plot <- fviz_dist(stats::dist(data, method = distance_type), order = TRUE, show_labels = FALSE, 
+            gradient = gradient)
+    }
+    p <- apply(data, 2, function(x, n) {
+        runif(n, min(x), max(x))
+    }, n)
+    k <- round(runif(n, 1, nrow(data)))
+    q <- as.matrix(data[k, ])
+    distp = rep(0, nrow(data))
+    distq = 0
+    minp = rep(0, n)
+    minq = rep(0, n)
+    for (i in 1:n) {
+        distp[1] <- stats::dist(rbind(p[i, ], data[1, ]), method = distance_type)
+        minqi <- stats::dist(rbind(q[i, ], data[1, ]), method = distance_type)
+        for (j in 2:nrow(data)) {
+            distp[j] <- stats::dist(rbind(p[i, ], data[j, ]), method = distance_type)
+            error <- q[i, ] - data[j, ]
+            if (sum(abs(error)) != 0) {
+                distq <- stats::dist(rbind(q[i, ], data[j, ]), method = distance_type)
+                if (distq < minqi) 
+                  minqi <- distq
+            }
+        }
+        minp[i] <- min(distp)
+        minq[i] <- minqi
+    }
+    list(hopkins_stat = sum(minp)/(sum(minp) + sum(minq)), plot = plot)
+}
+```
+
+```{r Clustering - Hopkins (Anexo 2.6.2)}
+set.seed(100)
+myN = c(20, 50,100, 200, 300, 400, 500)
+myhopkins = NULL
+myseed = sample(1:1000, 10)
+for (i in myN) {
+  for (j in myseed) {
+    tmp = get_clust_tendency2(data = datos, n = i, distance_type = "manhattan", graph = TRUE, seed = j)
+    myhopkins = c(myhopkins, tmp$hopkins_stat)
+  }
+}
+summary(myhopkins)
+
+```
+
+El estadístico de Hopkins confirma una cierta tendencia de agrupamiento, puesto que ha sido calculado para diferentes valores de m (n en la función) y con diferentes semillas aleatorias y sus valores oscilan entre `r round(min(myhopkins),2)` y `r round(max(myhopkins),2)`, es decir, están cercanos a 1.
+
+## Método de Ward (Anexo 2.7)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso se combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster.
+
+```{r Clustering - Nº de clusters Ward (Anexo 2.7.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "ward.D2", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "ward.D2", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Los resultados para el coeficiente Silhouette indican que el núemro óptima de clusters es 2. Sin embargo la variabilidad intra-clusters es todavía excesiva. Por ellos se escoge el segundo óptimo que en este caso se trata de 3 clusteres. Para este número dee clústers la variabilidad intra-clusters see reduce considerablemente. Por tanto fijaremos ele número de clústers a 3.
+
+Otra alternativa, es utilizar la librería *NbClust*, que aplica varios criterios y elegir el número de clusters más votado (por más criterios diferentes). Lo aplicaremos entre 2 y 6 clusters:
+
+```{r Clustering - Nº de clusters Ward 2 (Anexo 2.7.2), fig.width=6, fig.height=3}
+res.nbclust <- NbClust(data = datos, diss = midist_manhattan, distance = NULL, 
+                        min.nc = 2, max.nc = 5, 
+                        method = "ward.D2", index ="all") 
+```
+
+En este caso, el número óptimo de clusters según *NbClust* (el más votado) es 3. Así pues, esto confirma nuestra elección anterior.
+
+Creamos a continuación los 3 clusters con el modelo jerárquico y el método de Ward. Dado que el número de observaciones lo permite, generaremos el dendrograma para visualizar la agrupación de los equipos.
+
+```{r Clustering - Dendrograma Ward (Anexo 2.7.3), fig.width=8, fig.height=6, warning=FALSE}
+clust1 <- hclust(midist_manhattan, method="ward.D2")
+grupos1 <- cutree(clust1, k=3)
+fviz_dend(clust1, k = 3,
+          cex = 0.5, color_labels_by_k = TRUE,
+          rect = TRUE)
+
+table(grupos1)
+```
+
+Veamos mediante un gráfico de scores del PCA aplicado a los datos, cómo se agrupan los equipos en clusters según las 4 componentes principales.
+
+```{r Clustering - Gráfico de scores Ward (Anexo 2.7.4), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=grupos1), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p2 = fviz_cluster(object = list(data=datos, cluster=grupos1), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico Scores 2, PC(1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=grupos1), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico Scores 3, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p4 = fviz_cluster(object = list(data=datos, cluster=grupos1), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico Scores 4, PC(2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+grid.arrange(p1,p2,p3,p4,nrow=2, top = "Modelo jerarquico + Proyeccion PCA\nDistancia Manhattan, Metodo Ward, K=3")
+```
+
+En esta serie de gráficos de scores se muestran los distintos clusters diferenciados por los colores. 
+
+Es aconsejable explorar varias o todas las componentes para ver su comportamiento y decidir si es conveniente o no reagrupar los clusters obtenidos o reducir el número de cluster.
+
+En los gráficos 1 y 2 se muestra una buena separación entre los tres clusters en las dos primeras componentes principales, y en la primera y tercera componente. Esto indica que estas combinaciones de dimensiones son útiles para diferenciar los clusters.
+
+En los gráficos 3 y 4, los clusters están en gran parte mezclados, indicando que estas combinaciones de dimensiones son menos efectivas para separar estos grupos específicos.
+
+## Método Media (Anexo 2.8)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster. 
+
+```{r Clustering - Nº de clusters Media (Anexo 2.8.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "average", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "average", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Los resultados para el coeficiente Silhouette indican que el número óptimo de clusters es 2. A su vez se percibe una variabilidad intra-cluster bastante reducida. Es correcto escoger en este caso 2 clusters.
+
+Creamos a continuación los 2 clusters con el modelo jerárquico y el método de la media. Dado que el número de observaciones lo permite, generaremos el dendrograma para visualizar la agrupación de los equipos.
+
+```{r Clustering - Dendrograma Media (Anexo 2.8.2), fig.width=8, fig.height=6, warning=FALSE}
+clust2 <- hclust(midist_manhattan, method="average")
+grupos2 = cutree(clust2, k = 2)
+fviz_dend(clust2, k = 2,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+
+table(grupos2)
+```
+
+Se observa una clara diferenciación entre los equipos de un cluster y del otro.
+
+Veamos mediante un gráfico de scores del PCA aplicado a los datos, cómo se agrupan los equipos en clusters según las 4 componentes principales.
+
+```{r Clustering - Gráfico de scores Media (Anexo 2.8.3), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=grupos2), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p2 = fviz_cluster(object = list(data=datos, cluster=grupos2), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico Scores 2, PC(1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=grupos2), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico Scores 3, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p4 = fviz_cluster(object = list(data=datos, cluster=grupos2), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico Scores 4, PC(2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+grid.arrange(p1,p2,p3,p4,nrow=2, top = "Modelo jerarquico + Proyeccion PCA\nDistancia Manhattan, Metodo Media, K=2")
+```
+
+En los gráficos 1 y 2 se muestra una buena separación entre los dos clusters en las dos primeras componentes principales, y en la primera y tercera componente. Esto indica que estas combinaciones de dimensiones son útiles para diferenciar los clusters.
+
+En los gráficos 3 y 4, los clusters están en gran parte mezclados, indicando que estas combinaciones de dimensiones son menos efectivas para separar estos grupos específicos.
+
+## Método Unión Simple (Anexo 2.9)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster. 
+
+```{r Clustering - Nº de clusters Union Simple (Anexo 2.9.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "single", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "single", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Los resultados para el coeficiente Silhouette indican que el número óptimo de clusters es 2. Aún presentando una variabilidad intra-cluster elevada, no existe una mejor opción en este caso. Por ende, el número de clusters a elegir será 2.
+
+Creamos a continuación los 2 clusters con el modelo jerárquico y el método de la media. Dado que el número de observaciones lo permite, generaremos el dendrograma para visualizar la agrupación de los equipos.
+
+```{r Clustering - Dendrograma Union Simple (Anexo 2.9.2), fig.width=8, fig.height=6, warning=FALSE}
+clust3 <- hclust(midist_manhattan, method="single")
+grupos3 = cutree(clust3, k = 2)
+fviz_dend(clust3, k = 2,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+
+table(grupos3)
+```
+
+Se observa una clara diferencia entre las cardinalidades de cada cluster muy elevada, pues un cluster contiene 1 equipo, y el otro los demás. Esto indica que el método de unión simple no es adecuado. Aún así se seguirá con el PCA para confirmar este hecho.
+
+Veamos mediante un gráfico de scores del PCA aplicado a los datos, cómo se agrupan los equipos en clusters según las 4 componentes principales.
+
+```{r Clustering - Gráfico de scores Unión Simple (Anexo 2.9.3), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=grupos3), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p2 = fviz_cluster(object = list(data=datos, cluster=grupos3), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico Scores 2, PC(1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=grupos3), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico Scores 3, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p4 = fviz_cluster(object = list(data=datos, cluster=grupos3), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico Scores 4, PC(2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+grid.arrange(p1,p2,p3,p4,nrow=2, top = "Modelo jerarquico + Proyeccion PCA\nDistancia Manhattan, Metodo Unión simple, K=2")
+```
+
+En los gráficos 1, 2, 3 y 4 se observa que hay un solo cluster dominante, posiblemente debido a la naturaleza del método de unión simple, que tiende a encadenar datos incluso si están a una distancia considerable entre sí. Los puntos están dispersos en un área extensa sin una separación clara, indicando que el método de unión simple no ha logrado identificar grupos distintos dentro de este conjunto de datos de manera efectiva.
+
+## Método Unión Completa (Anexo 2.10)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster.
+
+```{r Clustering - Nº de clusters Union Completa (Anexo 2.10.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "complete", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "complete", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Los resultados para el coeficiente Silhouette indican que el número óptimo de clusters es 2. Aún con una variabilidad intra-clusters es grande, no existe una opción mejor. Por tanto fijaremos el número de clústers a 2.
+
+Creamos a continuación los 2 clusters con el modelo jerárquico y el método de la media. Dado que el número de observaciones lo permite, generaremos el dendrograma para visualizar la agrupación de los equipos.
+
+```{r Clustering - Dendrograma Union Completa (Anexo 2.10.2), fig.width=8, fig.height=6, warning=FALSE}
+clust4 <- hclust(midist_manhattan, method="complete")
+grupos4 = cutree(clust4, k = 2)
+fviz_dend(clust4, k = 2,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+
+table(grupos4)
+```
+
+Se observa una clara diferenciación entre los equipos de un cluster y del otro.
+
+Veamos mediante un gráfico de scores del PCA aplicado a los datos, cómo se agrupan los equipos en clusters según las 4 componentes principales.
+
+```{r Clustering - Gráfico de scores Unión Completa (Anexo 2.10.3), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=grupos4), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p2 = fviz_cluster(object = list(data=datos, cluster=grupos4), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico Scores 2, PC(1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=grupos4), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico Scores 3, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p4 = fviz_cluster(object = list(data=datos, cluster=grupos4), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico Scores 4, PC(2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+grid.arrange(p1,p2,p3,p4,nrow=2, top = "Modelo jerarquico + Proyeccion PCA\nDistancia Manhattan, Metodo Unión completa, K=2")
+```
+
+En los gráficos 1 y 2 se muestra una buena separación entre los dos clusters pero con ligera mezcla en las dos primeras componentes principales, y en la primera y tercera componente. Esto indica que estas combinaciones de dimensiones son útiles para diferenciar los clusters.
+
+En los gráficos 3 y 4, los clusters están en gran parte mezclados, indicando que estas combinaciones de dimensiones son menos efectivas para separar estos grupos específicos.
+
+## Método Centroide (Anexo 2.11)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster.
+
+```{r Clustering - Nº de clusters Centroide (Anexo 2.11.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "silhouette", 
+                  hc_method = "centroid", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+p2 = fviz_nbclust(x = datos, FUNcluster = hcut, method = "wss", 
+                  hc_method = "centroid", k.max = 10, verbose = FALSE, 
+                  hc_metric = "manhattan") + labs(title = "Num. optimo clusters")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+En este caso el número de clusters que se escogerán será 2, pues es el caso óptimo además de que la variabilidad intra-cluster es reducida. Por ello fijaremos el número de clusters en 2.
+
+```{r Clustering - Dendrograma Centroide (Anexo 2.11.2), fig.width=8, fig.height=6, warning=FALSE}
+clust5 <- hclust(midist_manhattan, method="centroid")
+grupos5 = cutree(clust5, k = 2)
+
+fviz_dend(clust3, k = 2,
+          cex = 0.5,
+          color_labels_by_k = TRUE,
+          rect = TRUE)
+
+table(grupos5)
+```
+
+Se observa una clara diferencia entre las cardinalidades de cada cluster muy elevada, pues un cluster contiene 1 equipo y el otro los demás. Esto indica que el método de centroide no es adecuado. Aún así se seguirá con el PCA para confirmar este hecho.
+
+Veamos mediante un gráfico de scores del PCA aplicado a los datos, cómo se agrupan los equipos en clusters según las 4 componentes principales.
+
+```{r Clustering - Gráfico de scores Centroide (Anexo 2.11.3), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=grupos5), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p2 = fviz_cluster(object = list(data=datos, cluster=grupos5), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico Scores 2, PC(1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=grupos5), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico Scores 3, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p4 = fviz_cluster(object = list(data=datos, cluster=grupos5), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico Scores 4, PC(2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+grid.arrange(p1,p2,p3,p4,nrow=2, top = "Modelo jerarquico + Proyeccion PCA\nDistancia Manhattan, Metodo Centroide, K=2")
+```
+
+En los gráficos 1 y 2, los clusters parecen superponerse, lo que puede sugerir una estructura de datos compleja que no se separa claramente utilizando estas componentes principales. La única componente robusta es la primera que puede diferenciar en buena medida los clusters 1 y 2.
+
+En los gráficos 3 y 4, combinan otras componentes principales muestran aún más solapamiento entre los clusters. Esto sugiere que estas combinaciones de dimensiones no son suficientes para una separación clara entre todos los grupos.
+
+El hecho de que los clusters se superponen considerablemente en estas dimensiones sugiere que otras técnicas de análisis o una revisión de las variables seleccionadas para el PCA podrían ser necesarias para obtener una segmentación más clara.
+
+## K-medias (Anexo 2.12)
+
+No es posible aplicar el método de k-medias, ya que se basa en la distancia euclídea. Por tanto, se aplicará directamente K-medoides.
+
+## K-medoides (Anexo 2.13)
+
+En primer lugar, se obtendrá el número de clusters óptimo para este algoritmo. Podemos aplicar distintos criterios. En este caso see combinará el análisis del coeficiente de Silhouette con la variabilidad intra-cluster.
+
+```{r Clustering - Nº de clusters K-Medoides (Anexo 2.13.1), fig.width=8, fig.height=4}
+p1 = fviz_nbclust(x = datos, FUNcluster = pam, method = "silhouette", 
+             k.max = 10, verbose = FALSE) +
+  labs(title = "K-medoides")
+p2 = fviz_nbclust(x = datos, FUNcluster = pam, method = "wss", 
+             k.max = 10, verbose = FALSE) +
+  labs(title = "K-medoides")
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Según Silhouette, el óptimo es 2 clusters. Como en 2 clusters la variabilidad intra-cluster ya ha disminuido bastante, se usarán 2 clusters.
+
+```{r Clustering - Agrupación K-Medoides (Anexo 2.13.2), fig.width=3, fig.height=3}
+set.seed(100)
+clust6 <- pam(datos, k=2)
+table(clust6$cluster)
+```
+
+Se manifiesta que todos los clusters presentan una cardinalidad suficientemente notable.
+
+Se representarán los clusters en un PCA "rápido" para ver cómo se distribuyen:
+
+```{r Clustering - Gráfico de Scores K-Medoides (2.13.3), fig.width=8, fig.height=8}
+p1 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8)  +
+  labs(title = "Gráfico de Scores 1, PC(1,2)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+p2 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(1,3))  +
+  labs(title = "Gráfico de Scores 1, PC1,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+
+p3 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,3))  +
+  labs(title = "Gráfico de Scores 1, PC(2,3)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+p4 = fviz_cluster(object = list(data=datos, cluster=clust6$cluster), stand = FALSE,
+             ellipse.type = "convex", geom = "point", show.clust.cent = FALSE,
+             labelsize = 8, axes = c(2,4))  +
+  labs(title = "Gráfico de Scores 1, PC2,4)") +
+  theme_bw() +
+  theme(legend.position = "bottom")
+grid.arrange(p1, p2, p3, p4, nrow = 2, top="K-MEDOIDES + Proyeccion PCA\nDistancia manhattan, K=2")
+```
+
+En las gráficas 1 y 2, gracias a la primera componente es posible diferenciar ambos clusters de manera bastante precisa. Esto indica que estas combinaciones de dimensiones son útiles para diferenciar los clusters.
+
+En los gráficos 3 y 4, los clusters están en gran parte mezclados, indicando que estas combinaciones de dimensiones son menos efectivas para separar estos grupos específicos.
+
+## Selección y validación del método de clustering (Anexo 2.14)
+
+A la vista de los resultados anteriores, es difícil decantarse por un método en concreto ya que ofrecen resultados similares y aparecen siempre clusters bien diferenciados. 
+
+Para tomar una decisión, se analizará en primer lugar el coeficiente de Silhouette por cluster y por observación (no solamente el global como hasta ahora):
+
+```{r Clustering - Validación Silhouette (Anexo 2.14.1), fig.width=9, fig.height=7}
+par(mfrow = c(2,3))
+plot(silhouette(grupos1, midist_manhattan), col=rainbow(3), border=NA, main = "WARD")
+plot(silhouette(grupos2, midist_manhattan), col=rainbow(2), border=NA, main = "MEDIA")
+plot(silhouette(grupos3, midist_manhattan), col=rainbow(2), border=NA, main = "UNIÓN SIMPLE")
+plot(silhouette(grupos4, midist_manhattan), col=rainbow(2), border=NA, main = "UNIÓN COMPLETA")
+plot(silhouette(grupos3, midist_manhattan), col=rainbow(2), border=NA, main = "CENTROIDE")
+plot(silhouette(clust6$clustering, midist_manhattan), col=rainbow(2), border=NA, main = "K-MEDOIDES")
+```
+
+A la vista de los coeficientes Silhouette, parece que el mejor resultado es para el algoritmo k-medoides, ya que presenta menos equipos mal clasificados (es decir, con coeficiente negativo), por lo que nos decantaremos por este método.
+
+A continuación se confirmará que, aplicando otros métodos de validación del clustering, el algoritmo de k-medoides pero con 3 clusters.
+
+```{r Clustering - Validación (Anexo 2.14.2), fig.width=9, fig.height=3,}
+
+metodos = c("hierarchical","pam")
+validacion = suppressMessages(clValid(datos, nClust = 2:3, metric = "manhattan", 
+                      clMethods = metodos, 
+                      validation = c("internal", "stability"),
+                      method = "ward"))
+summary(validacion)
+```
+
+Elegiremos, pues, el método de k-medoides pero conservaremos los 2 clusters para no repetir el procedimiento, ya que no hay excesiva diferencia en los parámetros de calidad entre 2 y 3 clusters para este método.
+
+## Interpretación de los resultados del clustering (Anexo 2.15)
+
+En primer lugar, vamos a realizar un análisis de PCA completo para ver cuáles de las variables utilizadas en el clustering han contribuido más a la determinación de los clusters obtenidos mediante k-medoides.
+
+```{r Clustering - K-Medoides PCA 1 (Anexo 2.15.1), fig.width=6, fig.height=4}
+misclust = factor(clust6$cluster)
+miPCA = PCA(datos, scale.unit = FALSE, graph = FALSE)
+eig.val = get_eigenvalue(miPCA)
+Vmedia = 100 * (1/nrow(eig.val))
+fviz_eig(miPCA, addlabels = TRUE) +
+  geom_hline(yintercept=Vmedia, linetype=2, color="red")
+```
+
+En principio, sería suficiente con 3 componentes principales (PCs). Sin embargo, seleccionaremos 4 PCs y así visualizamos la PC1 con la PC2 y la PC3 con la PC4 (sin repetir ninguna).
+
+```{r Clustering - K-Medoides PCA 2 (Anexo 2.15.2), fig.width=8, fig.height=4}
+p1 = fviz_pca_ind(miPCA, geom = "point", habillage = misclust, addEllipses = FALSE, 
+             palette = rainbow(2))
+p2 = fviz_pca_var(miPCA)
+grid.arrange(p1, p2, nrow = 1)
+
+p1 = fviz_pca_ind(miPCA, geom = "point", habillage = misclust, addEllipses = FALSE, axes = 3:4,
+             palette = rainbow(2))
+p2 = fviz_pca_var(miPCA, axes = 3:4)
+grid.arrange(p1, p2, nrow = 1)
+```
+
+Para complementar o ayudar a la interpretación anterior de los clusters mediante PCA, vamos a realizar un gráfico descriptivo del perfil de cada cluster para observar las diferencias entre ellos. Para ello, calcularemos la media de cada variable para cada cluster.
+
+```{r Clustering - Perfiles (Anexo 2.15.3), fig.width=6, fig.height=4}
+par(mar=c(7, 4, 4, 2) + 0.1)
+par(cex.axis=0.7)
+
+mediasCluster = aggregate(datos, by = list("cluster" = misclust), mean)[,-1]
+rownames(mediasCluster) = paste0("c", 1:2)
+kable(t(round(mediasCluster, 2)))
+
+matplot(t(mediasCluster), type = "l", col = rainbow(6), ylab = "", xlab = "", lwd = 2,
+        lty = 1, main = "Perfil medio de los clusters", xaxt = "n")
+axis(side = 1, at = 1:ncol(datos), labels = colnames(datos), las = 2)
+legend("topleft", as.character(1:2), col = rainbow(6), lwd = 2, ncol = 3, bty = "n")
+```
+```{r}
+midist_manhattan <- get_dist(datos, stand = FALSE, method = "manhat")
+set.seed(100)
+clust6 <- pam(datos, k=2)
+table(clust6$cluster)
+misclust = factor(clust6$cluster)
+```
+
+```{r rating, fig.width=6, fig.height=4}
+boxplot(bd_def$Rk ~ misclust, col = rainbow(2))
+mianova = aov(bd_def$Rk ~ misclust)
+summary(mianova)
+TukeyHSD(mianova)
+```
+Los dos clusters dividen perfectamente los equipos ganadores y perdedores. Este gráfico de caja y bigotes se observa como hay unas diferencias significativas entre los clusters en cuanto a la variable Rk, lo que confirma que los clusters creados son coherentes y útiles para la segmentación de los equipos.
+
+```{r}
+prop.table(table(bd_def$League, clust6$clustering), margin = 1)
+```
+Observamos como hay una clara diferenciación en el porcentaje de equipos de cada liga en los dos cluster.Donde hay un mayor porcentaje de equipos en el segundo clúster es en la Bundesliga, mientras que en el primer clúster hay un mayor porcentaje de equipos de la Liga Española.
+
+Por lo que se podría decir que en proporción en la Bundesliga hay una mayor proporción de equipos ganadores que en el resto de ligas, por lo que se podría afirmar que en Alemania hay una mayor competitividad en la parte superior de la tabla o que juegan a un fútbol más ofensivo.
+
+Mientras que en La Liga Española destaca por tener una mayor proporción de equipos perdedores, lo que podría indicar que en España hay una mayor competitividad en la parte baja de la tabla y que existe una mayor diferencia entre los grandes equipos y los pequeños;además también se podría suponer que en la primera división de España se juegan a un fútbol centrado en la parte defensiva.
+
+```{r}
+prop.table(table(bd_def$Rk, clust6$clustering), margin = 1)
+```
+En cuanto a este gráfico claramente se observa como los equipos que están en la parte baja de la tabla, es decir, los equipos que tienen un ranking más bajo, están en el primer cluster, es decir, en el cluster de los equipos perdedores. Mientras que los equipos que están en la parte alta de la tabla, es decir, los equipos que tienen un ranking más alto, están en el primer cluster, es decir, en el cluster de los equipos ganadores.
+Por lo que los equipos que se encuentran en el primer clúster suelen comportarse como equipos perdedores mientras que los que se encuentran en el segundo clúster suelen quedar en una posición alta de la clasificación.
+
+```{r}
+tabla_liga <- table(misclust, bd_def$League)
+
+test_liga <- chisq.test(tabla_liga)
+
+print(test_liga)
+```
+Con un p-valor de 0.3379 no podemos rechazar la hipótesis nula, es decir, debemos aceptar que la Liga no influye en la clasificación de un equipo en un cluster . Por ende, no hay suficiente información para concluir que existe una relación significativa entre el clúster y la liga a la que pertenece el equipo.
+## PLS
+```{r}
+set.seed(100)
+trainFilas = createDataPartition(equiposPLS$Rk, p=0.8, list=FALSE)
+Xtrain = subset(equiposPLS[trainFilas,], select = -Rk)
+ytrain = equiposPLS$Rk[trainFilas]
+Xtest = subset(equiposPLS[-trainFilas,], select = -Rk)
+ytest = equiposPLS$Rk[-trainFilas]
+```
+
+
+### Estimación del modelo y del número de componentes
+
+```{r}
+myplsda = opls(x = Xtrain, y = ytrain, predI = NA, crossvalI = 10, 
+               scaleC = "standard", fig.pdfC = "none")
+```
+
+Se puede ver que el modelo estima en 5 componentes el mejor número de componentes. Aun así, se genera nuestro propio gráfico para estimar mejor el número óptimo de componentes del modelo.
+```{r}
+maxNC = 10; 
+mypls2 = opls(x = Xtrain, y = ytrain, predI = maxNC, crossvalI = 10, scaleC = "standard", fig.pdfC = "none")
+```
+
+```{r}
+
+plot(1:maxNC, mypls2@modelDF$`R2Y(cum)`, type = "o", pch = 16, col = "blue3",
+     lwd = 2, xlab = "Components", ylab = "", ylim = c(0.4,1),
+     main = "PLS model: Clasificación equipos")
+lines(1:maxNC, mypls2@modelDF$`Q2(cum)`, type = "o", pch = 16, col = "red3",
+      lwd = 2)
+abline(h = 0.85, col = "red3", lty = 2)
+legend("bottomleft", c("R2Y", "Q2"), lwd = 2, 
+       col = c("blue3", "red3"), bty = "n")
+
+```
+A la vista del gráfico, podemos aceptar como 2 el número óptimo de componentes principales a diferencia de usar 6 como nos había recomendado a función opls().Esto se debe a que a partir de la segunda componente los valores de la Q2 y de la R2 no aumentan significativamente conforme elegimos más componentes.
+
+### Validación del modelo PLS
+#### Detección de anómalos severos con T2-Hotelling
+```{r}
+misScores = myplsfinal@scoreMN
+varT = apply(misScores, 2, var)
+miT2 = colSums(t(misScores**2) / varT)
+N = nrow(Xtrain)
+A = 3
+F95 = A*(N**2 - 1)/(N*(N - A)) * qf(0.95, A, N-A) 
+F99 = A*(N**2 - 1)/(N*(N - A)) * qf(0.99, A, N-A)
+plot(1:length(miT2), miT2, type = "l", xlab = "equipos", ylab = "T2",
+     main = "PLS: T2-Hotelling")
+abline(h = F95, col = "orange", lty = 2, lwd = 2)
+abline(h = F99, col = "red3", lty = 2, lwd = 2)
+```
+#### Detección de casos atípicos con la SCR (distancia al modelo)
+```{r}
+myT = myplsfinal@scoreMN
+myP = myplsfinal@loadingMN
+myE = scale(Xtrain) - myT%*%t(myP) 
+mySCR = rowSums(myE^2)   # SPE 
+plot(1:length(mySCR), mySCR, type = "l", main = "SCR", 
+     xlab = "equipos", ylim = c(0,50))
+g = var(mySCR)/(2*mean(mySCR))
+h = (2*mean(mySCR)^2)/var(mySCR)
+chi2lim = g*qchisq(0.95, df = h)
+abline(h = chi2lim, col = "orange", lty = 2)
+chi2lim99 = g*qchisq(0.99, df = h)
+abline(h = chi2lim99, col = "red3", lty = 2)
+
+```
+
+### Relación lineal entre scores
+```{r}
+par(mfrow = c(1,2))
+plot(myplsfinal@scoreMN[,1], myplsfinal@uMN[,1], xlab = "t", ylab = "u",
+     main = "Component 1", col = "red3")
+abline(a=0, b=1, col = "grey", lty = 3)
+plot(myplsfinal@scoreMN[,2], myplsfinal@uMN[,2], xlab = "t", ylab = "u",
+     main = "Component 2", col = "red3")
+abline(a=0, b=1, col = "grey", lty = 3)
+
+
+```
+### Medidas del error en PLS-DA
+```{r}
+Ypred = predict(myplsfinal,Xtest)
+residuos = ytest-Ypred
+myRMSE = sqrt(mean(residuos^2))
+CVrmse = myRMSE/mean(ytest)
+par(mfrow = c(1,2))
+barplot(myRMSE, las = 2, main = "RMSE")
+barplot(CVrmse, las = 2, main = "CV-RMSE")
+```
+
+
+### ANÁLISIS DISCRIMINANTE
+
+La idea es crear un modelo que en base a las distintas características que recogemos de un equipo, sea capaz de hacer una estimación sobre si este conseguirá el objetivo de jugar en las competiciones europeas. También, podríamos hacer un método supervisado de regresión, de tal forma que estimaramos la posición ("Rk") del equipo. En ese caso, sería suficiente con comparar la posición que nuestro modelo ha predecido, con el rango de las posiciones que juegan competiciones europeas. Si la posición predicha, estuviera dentro del rango, entonces diríamos que ese equipo jugaría en Europa. Sin embargo, hemos decidido que es mucho más inteligente llevar a cabo un método supervisado de clasificación mediante análisis discriminante que nos prediga si un equipo clasificará para competiciones europeas. Hemos creado una nueva variable en nuestra base de datos que determina si un equipo jugó competicones europeas esa temporada o no. En base a esta variable respuesta (Y), utilizaremos la información que tenemos de cada equipo (variables X), para predecir la variable respuesta en otros equipos. 
+
+En este caso, vamos a obtener clases no balanceadas. El motivo de este desequilibrio, es que solo los 6 o 7 primeros equipos de cada liga juegan estas competiciones. Por lo que, para todas las ligas, existirán más equipos que no jueguen en europa. Para comprender un poco mejor como funciona este sistema, explicaremos el funcionamiento de la clasificación en puestos de Europa:
+
+La FIFA asigna a cada liga un número de vacantes para estas competiciones. En consecuencia, hemos decidido crear una nueva variable categórica que indique si el equipo consiguió jugar en competiciones europeas o no. Para ello, tenemos que tener en cuenta la liga en la que juega el equipo y la posición en la que quedó. Esto se debe a que las plazas se reparten de la siguiente manera:
+
+Ligue one (liga francesa): Las 6 primeras posiciones juegan en europa.
+Bundesliga (liga alemana): Las 7 primeras posiciones juegan en europa.
+Serie A (liga italiana): Las 7 primeras posiciones juegan en europa.
+La Liga (liga española): Las  7 primeras posiciones juegan en europa.
+Premier League (liga inglesa): Las 7 primeras posiciones juegan en europa. 
+
+```{r}
+#Creamos la función para hacer nuestra nueva columna
+crear_variable_europeas <- function(datos) {
+  datos$European_competitions <- "FALSE"  # Inicializar la columna con FALSE por defecto
+  
+  for (i in 1:nrow(datos)) {
+    equipo <- datos$Squad[i]
+    liga <- datos$League[i]
+    posicion <- datos$Rk[i]
+    
+    if (liga == "Ligue-1" && posicion <= 6) {
+      datos$European_competitions[i] <- "TRUE"
+    } else if ((liga == "Bundesliga" || liga == "Serie-A" || liga == "La-Liga" || liga == "Premier-League") && posicion <= 7) {
+      datos$European_competitions[i] <- "TRUE"
+    }
+  }
+  
+  return(datos)
+}
+
+# Crear la nueva variable "European competitions" en nuestros datos
+equipos <- crear_variable_europeas(equipos)
+#Crear variables dummy para la variable "League"
+dummy_league <- model.matrix(~ League - 1, data = equipos)  # "-1" para evitar la columna de intercepto
+
+colnames(dummy_league) <- sub("League", "", colnames(dummy_league))  # Cambiar nombres de las columnas
+#El uso de esta línea de código quita la palabra League de los nombres de las columnas resultantes.
+
+
+# Agregar las variables dummy al conjunto de datos original
+equipos <- cbind(equipos, dummy_league)
+
+# Eliminar las variables "Rk", "Squad", "League" y "European_competitions", para crear variablesX
+variablesX <- equipos[, !colnames(equipos) %in% c("Rk", "Squad", "Season","Id", "League", "European_competitions")]
+
+# Creamos variableY
+variableY <- as.data.frame(equipos$European_competitions)
+colnames(variableY) <- "European_competitions" 
+set.seed(123)  # Para reproducibilidad
+trainIndex <- createDataPartition(equipos$European_competitions, p = 0.8, 
+                                  list = FALSE, 
+                                  times = 1)
+
+
+# Unir los data frames por columnas, dejando las variablesX a la izquierda y en último lugar la variable que vamos a predecir, variableY
+data_unido = cbind(scale(variablesX), variableY)
+
+trainData <- data_unido[trainIndex, ]
+testData <- data_unido[-trainIndex, ]
+myTrainControl = trainControl(method = "repeatedcv",  # k-fold
+                              number = 10,  # num folds
+                              repeats = 5) # num veces a repetir CV
+# Fijamos la semilla aleatoria para que los resultados de la CV sean los mismos en cada ejecución
+set.seed(100) 
+
+#Creamos el modelo
+modeloTR = train(European_competitions ~ ., data = trainData, method='lda', 
+                 trControl = myTrainControl)
+```
+
+De forma seguida, vamos a crear un data frame con las variables predictoras. Para ello, eliminaremos las variables que no nos sirven para este análisis. Comenzaremos suprimiendo el ranking de cada equipo ("Rk") y su nombre ("Squad"). La primera la eliminamos debido a que no tendría sentido predecir el hecho de que un equipo vaya a participar en competiciones europeas sabiendo la posición en la que ha quedado en liga (ya tendríamos la información). Por otro lado, es evidente, que el nombre del equipo no afecta en nada a su posible clasificación en competicones europeas. Además, tampoco tendremos en cuenta, ni el año de la temporada ("Season"), ni el "ID" del equipo, que está formado por el nombre y el año de la temporada. No las tendremos en cuenta por el mismo motivo que "Squad", es decir, porque son variables que no tienen nada que ver con la posibilidad de un equipo de clasificar para competiciones europeas. Cabe recordar, que la variable Y que vamos a predecir (European_competitions), tampoco la incluiremos en este data frame
+
+Por último, debemos hacer una transformación de la variable liga ("League"), en 5 variables de 0's y 1. Esto se debe a que debemos tener en cuenta en el análisis supervisado la variable liga. Como esta es categórica, la forma correcta de tenerla en cuenta es esta.
+
+```{r Tratamiento de los datos, anexo}
+
+#Crear variables dummy para la variable "League"
+dummy_league <- model.matrix(~ League - 1, data = equipos)  # "-1" para evitar la columna de intercepto
+
+colnames(dummy_league) <- sub("League", "", colnames(dummy_league))  # Cambiar nombres de las columnas
+#El uso de esta línea de código quita la palabra League de los nombres de las columnas resultantes.
+
+
+# Agregar las variables dummy al conjunto de datos original
+equipos <- cbind(equipos, dummy_league)
+
+# Eliminar las variables "Rk", "Squad", "League" y "European_competitions", para crear variablesX
+variablesX <- equipos[, !colnames(equipos) %in% c("Rk", "Squad", "Season","Id", "League", "European_competitions")]
+
+# Creamos variableY
+variableY <- as.data.frame(equipos$European_competitions)
+colnames(variableY) <- "European_competitions" 
+
+```
+
+Ahora comprobamos en nuestros datos de entrenamiento, los porcentajes de equipos que juegan competiciones europeas frente a los que no. De esta forma, podemos observar si siguen la misma distribución que los datos al completo. Esto se debería cumplir al haber usado la función "createDataPartition" del paquete "caret".
+
+Balanceo de la variable Y:
+Hay que tener en cuenta, que las clases que se forman por la categoría de los equipos que entran a europa y no, no van a tener el mismo número de observaciones. Sin embargo, el desequilibrio no es importante. Esto se debe a que  en todas las ligas, hay más euipos que no entran a competiciones europeas que aquellos que sí. Por lo que las clases no están perfectamente equilibradas, pero no es significante porque los porcentajes de cada clase no son extremadamente extremos (no están cerca del 80%-20%). Esto también está comprobado con código en los anexos.
+
+```{r Comprobación de que se trata de una variable desbalanceada, anexo}
+ttt = table(equipos$European_competitions)
+percM = 100*ttt/sum(ttt)
+kable(cbind(ttt,percM))
+```
+
+En nuestro Análisis discriminante hemos binarizado, varias variables categóricas. Esta conversión permite tratar las variables categóricas como si fueran continuas (0 o 1), aunque esto introduce algunas limitaciones y no necesariamente cumple con las suposiciones de normalidad. 
+Es por ello, que vamos a comprobar la normalidad de las variables X que pretendemos usar para predecir la variable Y. En el caso de que todas sigan una distribución normal, podremos asegurar la igualdad entre el enfoque bayesiano y el geométrico. En contraposición, si las variables no siguen una distribución normal, entonces, tendremos que analizar e ir probando si nuestro modelo discriminante es eficiente o no.
+
+Usaremos métodos gráficos. Para cada variable haremos un histograma y un gráfico de papel probabilístico normal.
+
+```{r Comprobamos la normalidad de las variables}
+# Graficar histograma para cada variable en variablesX
+par(mfrow = c(3, 3))  # Dividir el espacio en una cuadrícula de 3x3 para mostrar múltiples histogramas
+for (i in 1:ncol(variablesX)) {
+  hist(variablesX[, i], main = paste("Histograma de", colnames(variablesX)[i]))
+}
+
+# Graficar Q-Q plot para cada variable en variablesX
+par(mfrow = c(3, 3))  # Dividir el espacio en una cuadrícula de 3x3 para mostrar múltiples Q-Q plots
+for (i in 1:ncol(variablesX)) {
+  qqnorm(variablesX[, i], main = paste("Q-Q plot de", colnames(variablesX)[i]))
+  qqline(variablesX[, i])
+}
+
+```
+
+Como podemos observar en los histogramas, no todas las variables siguen una distribución de Campana de Gauss. Algunas se asemejan más a la normalidad, otras menos. Por eso motivo, no podemos asegurarnos que nuestro análisis discriminante vaya a funcionar. 
+
+Medidas del error de predicción del modelo dentro de los datos de entrenamiento.
+```{r Comprobación del error del método de clasificación, dentro de los datos de entrenamiento}
+# Realizar predicciones en el conjunto de prueba
+ajusteTrain = predict(modeloTR, trainData)
+
+# Matriz de confusión y métricas adicionales. Convertirmos a factor la columna "testData$European_competitions", para que pueda ser comparada con "testData$predicted" que ya había sido creada como factor.
+confusion <- caret::confusionMatrix(ajusteTrain, factor(trainData$European_competitions), positive = "TRUE")
+confusion
+```
+
+Medidas del error de predicción del modelo con los datos de test.
+```{r Comprobación del error del método de clasificación, con los datos de test}
+ajusteTest = predict(modeloTR, testData, type = "raw") 
+caret::confusionMatrix(ajusteTest, factor(testData$European_competitions), positive = "TRUE")
+```
+
+Gráfico de la curva ROC.
+```{r Curva ROC}
+library(pROC)
+Y = testData$European_competitions
+ajusteTestProb = predict(modeloTR, testData, type = "prob")
+miroc = roc(Y ~ ajusteTestProb[,"TRUE"], plot = TRUE, print.auc = TRUE, col = "red3")
+```
+
+Adjuntamos ahora el análisis de el poder de discriminación de nuestras variables.
+Si nos preguntamos cuál de nuestras variables es la más discriminante, es decir, la que más influye en que un equipo se clasfique para competiciones europeas o no, lo normal es generar un gráfico de barras en base a los coeficientes discriminantes de cada variable. Sin embargo, debido a la colinealidad en las variables, estos coeficientes lo más seguro es que no sean muy fiables, para nuestro modelo, aún así, analicemos que nos muestran:
+
+
+```{r Coeficientes de discriminación}
+myW = modeloTR$finalModel$scaling[,1]
+barplot(sort(abs(myW), decreasing = TRUE), las = 2, cex.names = 0.5) 
+```
+
+
+Podemos visualizar en el poder de discriminación de la mejor y la peor variable en nuestro modelo:
+
+
+```{r Mejor y peor discriminación}
+par(mfrow = c(1,2))
+boxplot(X0.G.A.90 ~ European_competitions, data = trainData, col = "grey", notch = TRUE)
+boxplot(X0...Pl ~ European_competitions, data = trainData, col = "grey", notch = TRUE)
+```

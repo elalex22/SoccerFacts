@@ -1,0 +1,17 @@
+# Historia y datos temporales de R
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Salidas de renderizado (opcional, si prefieres que otros lo generen)
+*.docx
+*.html
+*.pdf
+
+# Archivos de datos muy pesados (si superan los 50MB)
+# data/*.csv
